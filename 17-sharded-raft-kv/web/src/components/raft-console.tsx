@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { KubernetesRecovery } from "./kubernetes-recovery";
+import { FailureLab } from "./failure-lab";
 import { VisualConcepts } from "./visual-concepts";
 import { DisclosureSummary } from "./disclosure-summary";
 import { NetworkCanvas } from "./network-canvas";
@@ -13,6 +14,7 @@ import { useCluster } from "@/lib/use-cluster";
 const views = [
   ["live", "Live cluster"],
   ["concepts", "Concepts"],
+  ["tests", "Failure tests"],
 ] as const;
 
 const secondary = "console-button";
@@ -111,6 +113,7 @@ export function RaftConsole() {
           ))}
         </nav>
       </header>
+      {view === "tests" && <FailureLab />}
       {view === "concepts" && <VisualConcepts />}
       {view === "live" && (
         <>
