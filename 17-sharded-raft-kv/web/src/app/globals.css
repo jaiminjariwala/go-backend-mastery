@@ -129,6 +129,42 @@ select {
   width: 44%;
 }
 
+/* Keep native horizontal scrolling for touch and reduced motion. */
+.replica-value {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.replica-value > span {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .replica-value[tabindex] {
+    --fade: min(14px, 22%);
+    overflow: clip;
+    mask-image: linear-gradient(to right, transparent, black var(--fade),
+      black calc(100% - var(--fade)), transparent);
+    mask-size: calc(100% + var(--fade)) 100%;
+    mask-position: right center;
+    transition: mask-position .45s ease-out;
+  }
+  .replica-value[tabindex] > span {
+    transition: transform .45s ease-out;
+  }
+  td:hover .replica-value[tabindex],
+  .replica-value:focus-visible {
+    mask-position: left center;
+    transition: mask-position var(--value-duration) ease-in-out .32s;
+  }
+  td:hover .replica-value[tabindex] > span,
+  .replica-value:focus-visible > span {
+    transform: translateX(var(--value-offset));
+    transition: transform var(--value-duration) ease-in-out .32s;
+  }
+}
+
 .console-header {
   display: flex;
   align-items: center;

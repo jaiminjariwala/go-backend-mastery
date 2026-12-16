@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
   values: Record<string, string>;
@@ -12,6 +12,41 @@ interface Props {
   applied?: boolean;
   shardNumber?: number;
   playbackLabel?: string;
+}
+
+function ReplicaValue({ value }: { value: string }) {
+  const viewport = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const [overflow, setOverflow] = useState(0);
+
+  useLayoutEffect(() => {
+    const clip = viewport.current!;
+    const line = text.current!;
+    const measure = () => {
+      const extra = line.getBoundingClientRect().width - clip.getBoundingClientRect().width;
+      setOverflow(Math.max(0, Math.ceil(extra)));
+    };
+    measure();
+    // The column and the text can resize independently as Figtree loads.
+    const observer = new ResizeObserver(measure);
+    observer.observe(clip);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <span
+      ref={viewport}
+      className="replica-value"
+      tabIndex={overflow ? 0 : undefined}
+      style={overflow ? {
+        "--value-offset": `-${overflow}px`,
+        "--value-duration": `${Math.max(0.7, overflow / 70)}s`,
+      } as CSSProperties : undefined}
+    >
+      <span ref={text}>{value}</span>
+    </span>
+  );
 }
 
 // These are current applied rows, not a history of the last request.
@@ -91,7 +126,7 @@ export function ReplicaRows({
                 data-row-key={key}
                 initial={false}
                 animate={{
-                  backgroundColor: changedKeys.has(key) ? "#eaf2ff" : "#ffffff",
+                  backgroundColor: changedKeys.has(key) ? "#f5f3ff" : "transparent",
                 }}
                 exit={{ opacity: 0, backgroundColor: "#fee2e2" }}
                 transition={{ duration: reduce ? 0 : 0.6 }}
@@ -118,10 +153,11 @@ export function ReplicaRows({
                     initial={false}
                     animate={{ opacity: 1 }}
                     transition={{ duration: reduce ? 0 : 0.9 }}
-                    className="block overflow-x-auto whitespace-nowrap "
+                    className="flex items-center gap-2"
                   >
                     <span
-                      className="mr-2 inline-block size-3 rounded-full"
+                      aria-hidden="true"
+                      className="size-3 shrink-0 rounded-full"
                       style={{
                         background: [
                           "#9a83e7",
@@ -137,7 +173,7 @@ export function ReplicaRows({
                         ],
                       }}
                     />
-                    {value}
+                    <ReplicaValue value={value} />
                   </motion.span>
                 </td>
               </motion.tr>
