@@ -104,7 +104,7 @@ func clusterHandler(c *Cluster) http.Handler {
 func main() {
 	// The executable can supervise two fixed shards, run the earlier single
 	// group, run one child replica, or expose the deterministic simulator.
-	mode := flag.String("mode", "sharded", "sharded, live, node, router, or simulation")
+	mode := flag.String("mode", "sharded", "sharded, live, node, router, simulation, or verify")
 	id := flag.Int("id", 0, "node ID, 0..2")
 	base := flag.Int("base-port", 8091, "first server port")
 	listen := flag.String("listen", "127.0.0.1:8084", "controller address")
@@ -113,9 +113,33 @@ func main() {
 	shardID := flag.Int("shard-id", 0, "zero-based shard identity for a child")
 	shardCount := flag.Int("shard-count", 1, "fixed shard count for a child")
 	peerFile := flag.String("peer-config", "", "fixed two-group peer configuration for Kubernetes")
-
+	seed := flag.Int64("seed", 42, "repeatable failure schedule seed")
+	operations := flag.Int("operations", 1000, "logical operations for verification")
+	verifyShards := flag.Int("verify-shards", 2, "verification groups: 1 or 2")
+	output := flag.String("output", "", "new experiment report directory")
 	nodeListen := flag.String("node-listen", "", "explicit Pod listener; local children default to loopback")
 	flag.Parse()
+	if *mode == "verify" {
+		report, err := runFailures(failureConfig{*seed, *operations, *verifyShards})
+		if err != nil {
+			log.Fatal(err)
+		}
+		dir := *output
+		if dir == "" {
+			dir, err = os.MkdirTemp("", "raft-report-")
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
+		if err = writeFailureReport(dir, report); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("Seed %d: %s, %d/%d operations, trace %s, reports %s", *seed, report.Status, report.Completed, report.Generated, report.TraceSHA256, dir)
+		if report.Status != "passed" {
+			log.Fatal(report.Error)
+		}
+		return
+	}
 	var peers peerConfig
 	if *peerFile != "" {
 		var err error

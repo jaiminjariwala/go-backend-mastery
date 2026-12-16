@@ -55,6 +55,10 @@ type shardedController struct{ groups []*liveController }
 // The router assigns a key to a group; only that group's Raft protocol decides
 // commitment. An unavailable shard must never fall back to a different shard.
 func (s *shardedController) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/experiments" || strings.HasPrefix(r.URL.Path, "/api/experiments/") {
+		serveFailures(w, r)
+		return
+	}
 	if r.URL.Path == "/api/kv" {
 		if r.Method != "POST" {
 			http.Error(w, "POST required", 405)
