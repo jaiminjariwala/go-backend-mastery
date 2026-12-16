@@ -104,7 +104,7 @@ func clusterHandler(c *Cluster) http.Handler {
 func main() {
 	// The executable can supervise two fixed shards, run the earlier single
 	// group, run one child replica, or expose the deterministic simulator.
-	mode := flag.String("mode", "sharded", "sharded, live, node, router, simulation, or verify")
+	mode := flag.String("mode", "sharded", "sharded, live, node, router, simulation, verify, or benchmark")
 	id := flag.Int("id", 0, "node ID, 0..2")
 	base := flag.Int("base-port", 8091, "first server port")
 	listen := flag.String("listen", "127.0.0.1:8084", "controller address")
@@ -113,12 +113,41 @@ func main() {
 	shardID := flag.Int("shard-id", 0, "zero-based shard identity for a child")
 	shardCount := flag.Int("shard-count", 1, "fixed shard count for a child")
 	peerFile := flag.String("peer-config", "", "fixed two-group peer configuration for Kubernetes")
+	workers := flag.Int("workers", 4, "closed-loop live benchmark workers")
 	seed := flag.Int64("seed", 42, "repeatable failure schedule seed")
-	operations := flag.Int("operations", 1000, "logical operations for verification")
+	operations := flag.Int("operations", 1000, "logical operations for verification or benchmarking")
 	verifyShards := flag.Int("verify-shards", 2, "verification groups: 1 or 2")
 	output := flag.String("output", "", "new experiment report directory")
 	nodeListen := flag.String("node-listen", "", "explicit Pod listener; local children default to loopback")
 	flag.Parse()
+	if *mode == "benchmark" {
+		report, err := runBenchmarks(*operations, *workers)
+		if err != nil {
+			log.Fatal(err)
+		}
+		dir := *output
+		if dir == "" {
+			dir, err = os.MkdirTemp("", "raft-benchmark-report-")
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			log.Fatal(err)
+		}
+		data, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(dir, "benchmark.json"), data, 0600); err != nil {
+			log.Fatal(err)
+		}
+		for _, c := range report.Cases {
+			log.Printf("%s, %d shards: %.2f successful ops/s, p50 %.2f ms, p95 %.2f ms, p99 %.2f ms, %d errors, %d acknowledged writes verified", c.Scenario, c.Shards, c.SuccessfulOpsPerSecond, c.P50MS, c.P95MS, c.P99MS, c.Errors, c.VerifiedWrites)
+		}
+		log.Printf("Measured report: %s", dir)
+		return
+	}
 	if *mode == "verify" {
 		report, err := runFailures(failureConfig{*seed, *operations, *verifyShards})
 		if err != nil {

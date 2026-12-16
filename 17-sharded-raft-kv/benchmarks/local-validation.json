@@ -1,0 +1,102 @@
+{
+  "Version": 1,
+  "GoVersion": "go1.27.0",
+  "OS": "darwin",
+  "Arch": "arm64",
+  "CPU": "",
+  "LogicalCPUs": 10,
+  "OperationsPerCase": 120,
+  "Workload": "Closed-loop concurrent writes to unique keys; no automatic retries; verified reads after the timed phase",
+  "Measurement": "End-to-end HTTP request duration; successful-request latency percentiles; errors reported separately. Successful ops/s includes time spent on errors. Fault injected at one third of started requests.",
+  "Cases": [
+    {
+      "Scenario": "normal",
+      "Shards": 1,
+      "Concurrency": 4,
+      "Attempts": 120,
+      "Successes": 120,
+      "Errors": 0,
+      "VerifiedWrites": 120,
+      "Seconds": 5.597712291,
+      "SuccessfulOpsPerSecond": 21.437328994728073,
+      "P50MS": 195.438,
+      "P95MS": 216.456,
+      "P99MS": 220.475,
+      "ErrorP95MS": 0,
+      "FaultAtMS": 0,
+      "FirstAffectedSuccessAfterFaultMS": -1,
+      "Statuses": {
+        "200": 120
+      },
+      "FaultError": ""
+    },
+    {
+      "Scenario": "normal",
+      "Shards": 2,
+      "Concurrency": 4,
+      "Attempts": 120,
+      "Successes": 120,
+      "Errors": 0,
+      "VerifiedWrites": 120,
+      "Seconds": 4.120337375,
+      "SuccessfulOpsPerSecond": 29.1238287253116,
+      "P50MS": 116.371,
+      "P95MS": 208.004,
+      "P99MS": 217.824,
+      "ErrorP95MS": 0,
+      "FaultAtMS": 0,
+      "FirstAffectedSuccessAfterFaultMS": -1,
+      "Statuses": {
+        "200": 120
+      },
+      "FaultError": ""
+    },
+    {
+      "Scenario": "leader-killed",
+      "Shards": 2,
+      "Concurrency": 4,
+      "Attempts": 120,
+      "Successes": 93,
+      "Errors": 27,
+      "VerifiedWrites": 93,
+      "Seconds": 4.401139834,
+      "SuccessfulOpsPerSecond": 21.13088961217495,
+      "P50MS": 198.194,
+      "P95MS": 219.022,
+      "P99MS": 223.651,
+      "ErrorP95MS": 2.368,
+      "FaultAtMS": 1726.452,
+      "FirstAffectedSuccessAfterFaultMS": 1475.91,
+      "Statuses": {
+        "200": 93,
+        "409": 26,
+        "503": 1
+      },
+      "FaultError": ""
+    },
+    {
+      "Scenario": "network-split",
+      "Shards": 2,
+      "Concurrency": 4,
+      "Attempts": 120,
+      "Successes": 116,
+      "Errors": 4,
+      "VerifiedWrites": 116,
+      "Seconds": 6.39884,
+      "SuccessfulOpsPerSecond": 18.128285751792514,
+      "P50MS": 108.539,
+      "P95MS": 203.353,
+      "P99MS": 215.633,
+      "ErrorP95MS": 2515.048,
+      "FaultAtMS": 1221.891,
+      "FirstAffectedSuccessAfterFaultMS": 2675.157,
+      "Statuses": {
+        "200": 116,
+        "504": 4
+      },
+      "FaultError": ""
+    }
+  ],
+  "RunNote": "Short local validation run, 120 requests per case. Background development and tests were active. Not a sustained capacity result.",
+  "MeasuredOn": "2026-11-07"
+}
