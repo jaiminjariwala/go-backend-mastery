@@ -1,0 +1,51 @@
+{
+  "RunID": "db249448-1518-4915-bce8-0d896db26412",
+  "Checks": [
+    {
+      "Pod": "shard-2-2",
+      "OldUID": "fa963ec7-8d4e-408e-bd80-0bd48c417f49",
+      "NewUID": "2ed67257-2d2d-49ed-8a7d-4fbfb6349d53",
+      "PVC": "data-shard-2-2",
+      "Volume": "pvc-4d0e4891-7f36-47ba-ba1b-3684cbc9ffac",
+      "ReadVerified": true,
+      "RetryReceiptRetained": true
+    },
+    {
+      "Pod": "shard-1-2",
+      "OldUID": "e34614f1-f62d-4729-87d4-801da3bac2f5",
+      "NewUID": "842a99ac-8ada-4f53-81c3-0217bc13c61f",
+      "PVC": "data-shard-1-2",
+      "Volume": "pvc-9d1d4ccc-ba76-4a5b-a903-55e54d4138b4",
+      "ReadVerified": true,
+      "RetryReceiptRetained": true
+    }
+  ],
+  "Receipts": [
+    {
+      "ShardID": 1,
+      "ServerID": 2,
+      "Operation": "write",
+      "RequestID": "db249448-1518-4915-bce8-0d896db26412-a",
+      "Key": "kubernetes-check:a",
+      "Value": "retained-db249448-1518-4915-bce8-0d896db26412",
+      "Index": 30,
+      "Term": 75,
+      "Committed": true,
+      "Replayed": false,
+      "Found": true
+    },
+    {
+      "ShardID": 0,
+      "ServerID": 2,
+      "Operation": "write",
+      "RequestID": "db249448-1518-4915-bce8-0d896db26412-b",
+      "Key": "kubernetes-check:b",
+      "Value": "retained-db249448-1518-4915-bce8-0d896db26412",
+      "Index": 26,
+      "Term": 71,
+      "Committed": true,
+      "Replayed": false,
+      "Found": true
+    }
+  ]
+}
