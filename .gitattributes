@@ -1,0 +1,2 @@
+# Standalone Raft replays embed the full generated JSON event trace.
+17-sharded-raft-kv/experiments/*/replay.html linguist-generated
