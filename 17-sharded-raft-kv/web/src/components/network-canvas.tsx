@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
+
 import { ReplicaArtwork } from "./replica-artwork";
 import { PeerLogReplay } from "./peer-log-replay";
 import { ReplicaRows } from "./replica-rows";
@@ -22,8 +23,6 @@ interface Props {
   cluster: Cluster | null;
   exchange: ClientExchange | null;
   playback: OperationPlayback | null;
-  onReplay: () => void;
-  onSkipPlayback: () => void;
   busy: boolean;
   rowBusy: boolean;
   speed: number;
@@ -36,8 +35,6 @@ export function NetworkCanvas({
   cluster,
   exchange,
   playback,
-  onReplay,
-  onSkipPlayback,
   busy,
   rowBusy,
   speed,
@@ -115,7 +112,10 @@ export function NetworkCanvas({
     measure();
     return () => observer.disconnect();
   }, [cluster, exchange]);
-  const targetBox = target !== undefined ? boxes[target] : undefined;
+  const showingRequest =
+    exchange && sameShard && (exchange.Phase === "waiting" || replayHere);
+  const routeServer = showingRequest ? target : reportedLeader?.ID;
+  const targetBox = routeServer !== undefined ? boxes[routeServer] : undefined;
   // Centre the controller in the free space between the client artwork and
   // the leftmost bend of the replica links, rather than using a fixed offset.
   const controllerCenterX =
@@ -128,59 +128,55 @@ export function NetworkCanvas({
       : undefined;
   // HTTP reaches the controller first. Execute then carries the command over
   // gRPC to the selected server, where Raft peer replication begins.
-  const showingRequest =
-    exchange && sameShard && (exchange.Phase === "waiting" || replayHere);
-  const requestPaths =
-    showingRequest && clientBox && controllerBox && targetBox
+  const narrow = controllerBox && targetBox && controllerBox.x > targetBox.x;
+  const start = clientBox ? clientBox.x + clientBox.width / 2 + 5 : 0;
+  const entry = controllerBox ? controllerBox.x - controllerBox.width / 2 - 7 : 0;
+  const exit = controllerBox ? controllerBox.x + controllerBox.width / 2 + 6 : 0;
+  const end = targetBox ? replicaLeftEdge(targetBox) - 6 : 0;
+  const routes =
+    clientBox && controllerBox && targetBox
       ? [
-          `M ${clientBox.x + clientBox.width / 2 + 8} ${clientBox.y} L ${controllerBox.x - controllerBox.width / 2 - 8} ${controllerBox.y}`,
-          `M ${controllerBox.x + controllerBox.width / 2 + 8} ${controllerBox.y} C ${controllerBox.x + controllerBox.width / 2 + 55} ${controllerBox.y}, ${targetBox.x - targetBox.width / 2 - 90} ${targetBox.y}, ${replicaLeftEdge(targetBox)} ${targetBox.y}`,
+          `M ${start} ${clientBox.y} Q ${(start + entry) / 2} ${clientBox.y - 5} ${entry} ${controllerBox.y}`,
+          narrow
+            ? `M ${controllerBox.x} ${controllerBox.y + controllerBox.height / 2 + 4} V 142 Q ${controllerBox.x} 151 ${controllerBox.x - 10} 151 H 22 Q 10 151 10 165 V ${targetBox.y - 10} Q 10 ${targetBox.y} 22 ${targetBox.y} H ${end}`
+            : `M ${exit} ${controllerBox.y} C ${exit + 58} ${controllerBox.y - 3}, ${end - 85} ${targetBox.y + 2}, ${end} ${targetBox.y}`,
         ]
       : [];
+  const requestPaths = showingRequest ? routes : [];
   const clientPath = requestPaths.length ? requestPaths.join(" ") : null;
   const duration = reduce ? 0 : Math.min(0.48, (speed / 1000) * 0.8);
   return (
     <div className="mt-3">
-      {playback && playback.shardID === (cluster?.ShardID || 0) && (
-        <div
-          data-playback-run={playback.run}
-          data-playback-phase={
-            replayHere
-              ? playback.elapsed < playback.applyAt
-                ? "before-apply"
-                : "applied"
-              : "live"
-          }
-          className={`mb-2 flex flex-wrap items-center gap-2 text-xs text-gray-600 ${replayHere ? "justify-between rounded-lg bg-blue-50/60 px-3 py-2" : "justify-end"}`}
-          role="status"
-        >
-          {replayHere && (
-            <span>
-              {`Recorded operation replay · ${playback.elapsed < REQUEST_TRAVEL_SECONDS ? "Client request" : playback.elapsed < REQUEST_TRAVEL_SECONDS + 2.4 ? "Copying log instructions" : playback.elapsed < playback.applyAt ? "Followers acknowledge stored instructions" : "Showing observed applied rows"}`}
-              <span className="ml-2 text-gray-400">
-                Slowed playback with before/after samples. The database runs at
-                real speed.
-              </span>
-            </span>
-          )}
-          <button
-            className="shrink-0 text-brand underline underline-offset-2"
-            onClick={replayHere ? onSkipPlayback : onReplay}
-          >
-            {replayHere ? "Show live rows" : "Replay last operation"}
-          </button>
-        </div>
-      )}
-      <div className="mt-3 overflow-x-auto">
+      <div
+        className="relative overflow-x-auto"
+        data-playback-run={playback?.shardID === (cluster?.ShardID || 0) ? playback.run : undefined}
+        data-playback-phase={replayHere ? (playback.elapsed < playback.applyAt ? "before-apply" : "applied") : "live"}
+      >
+        {replayHere && (
+          <p className="replay-caption" role="status">
+            Replay · {playback.elapsed < REQUEST_TRAVEL_SECONDS
+              ? "Sending the request"
+              : playback.elapsed < REQUEST_TRAVEL_SECONDS + 2.4
+                ? "Copying the log entry"
+                : playback.elapsed < playback.applyAt
+                  ? "Waiting for followers to confirm"
+                  : "Showing the recorded rows"}
+          </p>
+        )}
         <div
           ref={canvas}
-          className="relative h-180 min-w-240"
+          className="relative cluster-map"
           aria-label="Browser to Go controller to the selected shard’s servers"
         >
           <svg
             className="pointer-events-none absolute inset-0 size-full overflow-visible"
             aria-hidden="true"
           >
+            <defs>
+              <marker id="route-tip" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+                <path d="M2 1 Q6 4 10 6 L2 11" stroke="#2962cd" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+              </marker>
+            </defs>
             {boxes.length === 3 &&
               [
                 [0, 1],
@@ -194,7 +190,7 @@ export function NetworkCanvas({
                   stroke={
                     cluster?.Isolated?.[a] || cluster?.Isolated?.[b]
                       ? "#b78264"
-                      : "#dce2ea"
+                      : "#aeb5bc"
                   }
                   strokeWidth="1.5"
                   strokeDasharray={
@@ -207,18 +203,26 @@ export function NetworkCanvas({
                   }
                 />
               ))}
-            {clientPath && (
+            {routes.map((path, i) => (
               <path
-                d={clientPath}
+                key={i}
+                d={path}
                 fill="none"
-                stroke="#a7bfe9"
+                stroke="#2962cd"
                 strokeWidth="1.5"
-                strokeDasharray={
-                  target !== undefined && !servers[target]?.Up
-                    ? "4 5"
-                    : undefined
-                }
+                markerEnd="url(#route-tip)"
+                strokeDasharray={i && routeServer !== undefined && !servers[routeServer]?.Up ? "4 5" : undefined}
               />
+            ))}
+            {controllerBox && routes.length > 0 && !replayHere && (
+              <g className="route-label" textAnchor="middle">
+                {entry - start > 44 && (
+                  <text x={(start + entry) / 2} y={controllerBox.y - 13}>HTTP</text>
+                )}
+                {!narrow && targetBox && end - exit > 66 && (
+                  <text x={(exit + end) / 2} y={(controllerBox.y + targetBox.y) / 2 - 13}>gRPC</text>
+                )}
+              </g>
             )}
             {replayHere &&
               playback &&
@@ -372,51 +376,31 @@ export function NetworkCanvas({
             playback={replayHere ? playback : null}
             boxes={boxes}
           />
-          <div className="absolute left-2 top-[calc(50%-56px)] w-28 text-center">
+          <div className="client-node">
             <div ref={client}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/client-computer.png"
-                alt="Client computer"
-                className="mx-auto size-28 object-contain"
-              />
+              <img src="/client-computer.png" alt="Client computer" className="w-full" />
             </div>
-            <p className="mt-2 text-sm font-semibold">Client</p>
-            <p className="mt-1 text-xs text-gray-400">Your browser</p>
+            <p>Your browser</p>
           </div>
-          <div
-            className="absolute top-1/2 w-52 -translate-x-1/2 -translate-y-1/2 text-center"
-            style={{ left: controllerCenterX ?? "calc(50% - 179px)" }}
-          >
-            <div
-              ref={controller}
-              className="rounded-2xl border border-[#c7c9d3] bg-white px-3 py-3 shadow-sm"
-            >
-              <h3 className="text-sm font-semibold">Go controller</h3>
-              <div className="mt-3 space-y-2 text-left text-xs leading-5 text-gray-600">
-                <p>Receives your HTTP request.</p>
-                <p>
-                  <strong className="font-medium text-gray-800">
-                    Hashes the key
-                  </strong>{" "}
-                  to pick a shard.
-                </p>
-                <p>
-                  Finds that shard’s leader and sends your request by{" "}
-                  <strong className="font-medium text-gray-800">gRPC</strong>.
-                </p>
-                <p>Returns the response to your browser.</p>
-              </div>
+          <div className="route-node" style={{ left: controllerCenterX ?? "30%" }}>
+            <div ref={controller}>
+              <svg aria-hidden="true" viewBox="0 0 170 130" preserveAspectRatio="none">
+                <path d="M9 3 Q75 1 161 4 Q168 4 167 13 L168 119 Q168 128 157 127 Q92 125 10 128 Q2 128 3 117 L2 13 Q1 4 9 3Z" />
+                <path d="M6 4 Q70 3 159 2 M166 12 Q169 70 166 115 M12 126 Q72 129 161 126 M4 118 Q1 58 4 11" opacity=".35" />
+              </svg>
+              <h3>Go controller</h3>
+              <p className="text-xs leading-4 text-neutral-600">Finds the shard for your key and contacts its leader.</p>
               {exchange && sameShard && (
                 <div
-                  className="mt-2 border-t border-gray-200 pt-1 text-xs leading-4"
+                  className="mt-1.5 text-xs leading-4"
                   aria-live="polite"
                 >
                   <p
                     className="truncate font-mono text-gray-700"
                     title={exchange.Key}
                   >
-                    {exchange.Key}
+                    Key {exchange.Key}
                   </p>
                   <p className="mt-0.5 text-brand">
                     Shard {(cluster?.ShardID || 0) + 1}
@@ -431,16 +415,19 @@ export function NetworkCanvas({
           {servers.map((n) => (
             <article
               key={n.ID}
-              className={`absolute right-0 flex w-116 items-center gap-4 ${n.ID === 0 ? "top-1" : n.ID === 1 ? "top-61" : "top-121"}`}
+              className="server-row"
+              style={{ bottom: `calc(${2 - n.ID} * var(--row-height))` }}
             >
-              <div className="w-32 shrink-0 text-center">
+              <div className="server-info">
                 <button
                   ref={(el) => {
                     anchors.current[n.ID] = el;
                   }}
                   onClick={() => onSelect(n.ID)}
                   aria-label={`Inspect Server ${n.ID + 1}`}
-                  className="relative mx-auto block h-26 w-24 rounded-md"
+                  aria-controls="server-details"
+                  title={n.Up ? "Inspect server log" : "View server details"}
+                  className="server-art"
                 >
                   <motion.span
                     className="absolute inset-0"
@@ -453,11 +440,11 @@ export function NetworkCanvas({
                     <ReplicaArtwork />
                   </motion.span>
                 </button>
-                <h3 className="mt-2 text-sm font-semibold">
+                <h3 className="text-sm font-semibold">
                   Server {n.ID + 1}
                 </h3>
                 <p
-                  className={`mt-1 whitespace-nowrap text-xs capitalize ${n.Role === "leader" ? "text-brand" : "text-gray-500"}`}
+                  className={`whitespace-nowrap text-xs capitalize ${n.Role === "leader" ? "text-brand" : "text-gray-500"}`}
                 >
                   {n.Role}
                   {n.Up ? ` · term ${n.Term}` : ""}
@@ -470,7 +457,7 @@ export function NetworkCanvas({
                       ? `Server ${n.ID + 1} Pod managed by Kubernetes`
                       : `${n.Up ? "Stop" : "Restart"} Server ${n.ID + 1}`
                   }
-                  className="mt-1 rounded px-2 py-1 text-xs text-gray-400 hover:text-gray-700 disabled:opacity-40"
+                  className="server-toggle disabled:opacity-40"
                 >
                   {cluster?.Deployment === "kubernetes"
                     ? "Pod managed by Kubernetes"
@@ -484,7 +471,7 @@ export function NetworkCanvas({
                   </p>
                 )}
               </div>
-              <div className="min-w-0 max-w-80 flex-1">
+              <div className="w-42 min-w-0">
                 <ReplicaRows
                   key={`${cluster?.ShardID || 0}:${n.ID}`}
                   label={`Shard ${(cluster?.ShardID || 0) + 1} Server ${n.ID + 1} rows`}
@@ -517,17 +504,10 @@ export function NetworkCanvas({
           )}
         </div>
       </div>
-      {cluster?.Live && (
-        <p className="mt-2 text-center text-sm text-gray-500" role="status">
-          {!exchange
-            ? "Save, read, or remove a row to follow its request."
-            : !sameShard
-              ? `Last request belongs to Shard ${(exchange.ShardID || 0) + 1}. Select that group to see its destination.`
-              : exchange.Phase === "waiting"
-                ? "Request sent · waiting for commitment."
-                : exchange.Phase === "returned"
-                  ? `${exchange.Operation === "delete" ? "Row removed" : exchange.Operation === "write" ? "Saved" : "Verified read"} · response received from Server ${(exchange.ServerID || 0) + 1}.`
-                  : "No success confirmed. A timed-out mutation may still commit; retain its request ID."}
+      {cluster?.Live && exchange && sameShard && exchange.Phase === "returned" && (
+        <p role="status" key={exchange.ID} className="operation-result mt-3 text-center text-ui-13 text-gray-600">
+          {exchange.Operation === "delete" ? "Row removed" : exchange.Operation === "write" ? "Row saved" : "Read verified"}
+          {exchange.ServerID !== undefined && ` by Server ${exchange.ServerID + 1}`}
         </p>
       )}
     </div>

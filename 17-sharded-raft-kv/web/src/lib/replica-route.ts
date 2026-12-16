@@ -16,6 +16,6 @@ export function replicaLeftEdge(box: ReplicaBox) {
 export function replicaRoute(a: ReplicaBox, b: ReplicaBox) {
   const start = replicaLeftEdge(a),
     end = replicaLeftEdge(b);
-  const bend = Math.abs(a.y - b.y) > 360 ? 68 : 36;
+  const bend = Math.abs(a.y - b.y) > 240 ? 68 : 36;
   return `M ${start} ${a.y} C ${start - bend} ${a.y}, ${end - bend} ${b.y}, ${end} ${b.y}`;
 }

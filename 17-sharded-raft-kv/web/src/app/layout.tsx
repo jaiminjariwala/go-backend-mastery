@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/figtree";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Sharded Raft KV",
+  title: "Distributed Database Playground",
   description:
-    "Visual explanations of replication, agreement, recovery, and sharding.",
+    "Save a row, stop a server, and see how a distributed database recovers.",
 };
 export default function Layout({
   children,

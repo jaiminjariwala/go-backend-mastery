@@ -1,17 +1,25 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { KubernetesRecovery } from "./kubernetes-recovery";
 import { VisualConcepts } from "./visual-concepts";
+import { DisclosureSummary } from "./disclosure-summary";
 import { NetworkCanvas } from "./network-canvas";
 import { useOperationPlayback } from "@/lib/use-operation-playback";
+import { shardOwner } from "@/lib/shard-owner";
 import { useCluster } from "@/lib/use-cluster";
 
-const secondary =
-  "rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-40";
-const primary =
-  "rounded-lg border border-brand bg-brand px-4 py-2.5 text-sm text-white transition-colors hover:bg-brand-hover disabled:opacity-40";
+const views = [
+  ["live", "Live cluster"],
+  ["concepts", "Concepts"],
+] as const;
+
+const secondary = "console-button";
+const primary = "console-button primary";
+
 export function RaftConsole() {
+  const reduceMotion = useReducedMotion();
   const [key, setKey] = useState("101"),
     [value, setValue] = useState("Maya");
   const {
@@ -28,10 +36,11 @@ export function RaftConsole() {
     clientBusy,
     exchange,
     selectedShard,
+    selectShard,
     recover,
   } = useCluster(key);
   const { playback, replay, skip } = useOperationPlayback(cluster, exchange);
-  const [view, setView] = useState<"live" | "concepts">("live");
+  const [view, setView] = useState<(typeof views)[number][0]>("live");
   const [practiceBusy, setPracticeBusy] = useState(false);
   const busy = databaseBusy || practiceBusy;
   const addPracticeRows = async () => {
@@ -59,7 +68,13 @@ export function RaftConsole() {
     setSelected(null);
     setTarget("auto");
   }, [selectedShard]);
-  const sharded = (cluster?.ShardCount || 1) > 1;
+  const shardCount = cluster?.ShardCount || 1;
+  const sharded = shardCount > 1;
+  // Preview the same group the controller will use before the first request.
+  useEffect(() => {
+    if (key && shardCount > 1) selectShard(shardOwner(key, shardCount));
+  }, [key, shardCount, selectShard]);
+  const switchingShard = sharded && cluster?.ShardID !== selectedShard;
   const targetID = target === "auto" ? undefined : Number(target);
   const leaders = (cluster?.Nodes || [])
     .filter((n) => n.Up && n.Role === "leader")
@@ -78,39 +93,42 @@ export function RaftConsole() {
 
   return (
     <main className="mx-auto max-w-270 px-5 pb-10 pt-6 font-sans sm:px-8 sm:pt-8">
-      <header>
-        <h1 className="text-3xl leading-tight font-semibold tracking-heading sm:text-ui-34">
-          Sharded Raft KV
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-gray-500">
-          A small database that keeps working when some servers fail.
-        </p>
+      <header className="console-header">
+        <h1>Distributed Database Playground</h1>
+        <nav className="project-tabs" aria-label="Project views">
+          {views.map(([id, label]) => (
+            <button key={id} onClick={() => setView(id)} aria-pressed={view === id}>
+              {view === id && (
+                <motion.span
+                  aria-hidden="true"
+                  className="active-view"
+                  layoutId="project-view"
+                  transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                />
+              )}
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
-      <nav className="mt-4 flex gap-2" aria-label="Project views">
-        <button
-          className={view === "live" ? primary : secondary}
-          onClick={() => setView("live")}
-          aria-pressed={view === "live"}
-        >
-          Live cluster
-        </button>
-        <button
-          className={view === "concepts" ? primary : secondary}
-          onClick={() => setView("concepts")}
-          aria-pressed={view === "concepts"}
-        >
-          Concepts
-        </button>
-      </nav>
-      {view === "concepts" && (
-        <VisualConcepts onOpenLab={() => setView("live")} />
-      )}
+      {view === "concepts" && <VisualConcepts />}
       {view === "live" && (
         <>
-          <div className="sticky top-0 z-30 mt-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-gray-100 bg-white/95 py-3 backdrop-blur-sm">
+          <div className="console-intro">
+            <h2>Can you still read a row if the server that saved it goes offline?</h2>
+            <p>
+              {cluster?.Deployment === "kubernetes"
+                ? "Save a row and compare the copies on each server. Read the same key after Kubernetes replaces a pod."
+                : connectedCount < 2 && cluster?.Live
+                  ? "Two servers need to be able to reach each other before the group can confirm a change."
+                  : cluster?.Live && onlineCount === 2
+                    ? "One server is offline. Read a saved key, then restart the missing server and watch it catch up."
+                    : "Save a row, stop the leader, then read the same key. Watch which server takes over."}
+            </p>
+          </div>
+          <div className="row-toolbar">
             <form
               id="row-editor"
-              className="flex max-w-full flex-wrap items-end gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (cluster?.Live)
@@ -121,7 +139,6 @@ export function RaftConsole() {
               <label className="text-ui-13 text-gray-500">
                 Key
                 <input
-                  className="mt-1.5 block w-25 rounded-lg border border-gray-200 px-3 py-2.5 text-ui-15 text-gray-900 sm:w-30"
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
                   maxLength={64}
@@ -132,7 +149,6 @@ export function RaftConsole() {
               <label className="text-ui-13 text-gray-500">
                 Value
                 <input
-                  className="mt-1.5 block w-31.25 rounded-lg border border-gray-200 px-3 py-2.5 text-ui-15 text-gray-900 sm:w-42.5"
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   maxLength={256}
@@ -167,14 +183,14 @@ export function RaftConsole() {
             </form>
             <div className="flex flex-wrap items-center gap-2">
               <button
-                className={primary}
+                className={cluster?.Live ? "refresh-link" : secondary}
                 disabled={!cluster}
                 onClick={() =>
                   cluster?.Live ? void request() : setRunning(!running)
                 }
               >
                 {cluster?.Live
-                  ? "Refresh state"
+                  ? "Refresh"
                   : running
                     ? "Pause"
                     : "Run experiment ↗"}
@@ -267,7 +283,13 @@ export function RaftConsole() {
               </span>
             </div>
           )}
-          <section className="mt-4" aria-label="Server cluster">
+          {switchingShard ? (
+            <p className="cluster-section min-h-96 text-sm text-gray-500" role="status">
+              Loading Shard {selectedShard + 1}…
+            </p>
+          ) : (
+          <>
+          <section className="cluster-section" aria-label="Server cluster">
             {cluster?.Live && (!leader || connectedCount < 2) && (
               <div
                 className="mb-5 rounded-xl border border-amber-200 bg-amber-50/30 p-4 text-sm"
@@ -299,17 +321,17 @@ export function RaftConsole() {
             )}
 
             {cluster?.Live && (
-              <details className="mb-3 rounded-xl border border-gray-200 px-4 py-3 text-ui-13">
-                <summary className="cursor-pointer font-medium text-gray-700">
+              <details className="network-tools text-ui-13 sm:float-right open:float-none open:pb-3">
+                <DisclosureSummary>
                   Network experiments{partitioned ? " · isolation active" : ""}
                   {target !== "auto"
                     ? ` · requests target Server ${Number(target) + 1}`
                     : ""}
-                </summary>
+                </DisclosureSummary>
                 <div className="space-y-3 pt-3">
                   <p className="text-xs text-gray-500">
                     Controls affect Shard {selectedShard + 1}. Isolation blocks
-                    connections; it does not stop the process.
+                    messages while the server keeps running.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -355,7 +377,7 @@ export function RaftConsole() {
                     </select>
                   </label>
                   <details className="text-xs text-gray-500">
-                    <summary className="cursor-pointer">Sample data</summary>
+                    <DisclosureSummary>Sample data</DisclosureSummary>
                     <button
                       className={`${secondary} mt-2`}
                       disabled={busy || !!pending}
@@ -373,8 +395,9 @@ export function RaftConsole() {
                 </div>
               </details>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-ui-13 text-gray-500">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-ui-13 text-gray-500">
               <p>
+                <strong className="mr-3 font-medium text-gray-900">Shard {(cluster?.ShardID ?? selectedShard) + 1}</strong>
                 {leaders.length > 1
                   ? `${leaders.length} servers report leadership · Server ${leader.ID + 1} has the highest term`
                   : leader
@@ -389,8 +412,23 @@ export function RaftConsole() {
                   </>
                 )}
               </p>
+              {playback && playback.shardID === (cluster?.ShardID || 0) && (
+                <button
+                  className="replay-action"
+                  onClick={playback.active ? skip : replay}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {playback.active ? (
+                      <path d="M3 3l7 5-7 5z M13 3v10" />
+                    ) : (
+                      <path d="M2 2v4h4 M2 6a6 6 0 1 1 .5 5" />
+                    )}
+                  </svg>
+                  {playback.active ? "Show live rows" : "Replay last operation"}
+                </button>
+              )}
               {!cluster?.Live && (
-                <div className="flex items-center gap-4">
+                <div className="ml-auto flex items-center gap-4">
                   <label className="flex items-center gap-2 text-xs">
                     <input
                       type="checkbox"
@@ -420,15 +458,13 @@ export function RaftConsole() {
               cluster={cluster}
               exchange={exchange}
               playback={playback}
-              onReplay={replay}
-              onSkipPlayback={skip}
               rowBusy={busy}
               onEdit={(storedKey, storedValue) => {
                 setKey(storedKey);
                 setValue(storedValue);
                 document
                   .getElementById("row-editor")
-                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  ?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" });
               }}
               busy={cluster?.Live ? false : busy}
               speed={speed}
@@ -442,18 +478,13 @@ export function RaftConsole() {
                 if (details) {
                   details.open = true;
                   details.scrollIntoView({
-                    behavior: "smooth",
+                    behavior: reduceMotion ? "instant" : "smooth",
                     block: "start",
                   });
                 }
               }}
             />
-            {cluster?.Live ? (
-              <p className="text-center text-xs text-gray-400">
-                Three copies of Shard {selectedShard + 1}. Saved rows stay here
-                after a restart.
-              </p>
-            ) : (
+            {!cluster?.Live && (
               <div className="flex justify-center gap-5 text-ui-11 text-gray-400 sm:text-xs">
                 <span>
                   <span className="mr-1.5 inline-block h-0.5 w-3 align-middle bg-brand" />
@@ -471,23 +502,14 @@ export function RaftConsole() {
             )}
           </section>
 
-          <details
-            id="server-details"
-            className="mt-6 scroll-mt-28 rounded-xl border border-gray-200 p-4"
-          >
-            <summary className="cursor-pointer text-sm font-medium text-gray-700">
-              Server details and logs
-              {sharded ? ` · Shard ${selectedShard + 1}` : ""}
-            </summary>
-            <section className="mt-4" aria-labelledby="state-title">
-              <h2
-                id="state-title"
-                className="text-ui-21 font-semibold tracking-heading-small"
-              >
+          <details id="server-details" className="server-details">
+            <DisclosureSummary>Server details and logs</DisclosureSummary>
+            <section aria-labelledby="state-title">
+              <h2 id="state-title" className="sr-only">
                 Server state{sharded ? ` · Shard ${selectedShard + 1}` : ""}
               </h2>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-162.5 border-collapse text-left text-sm">
+              <div className="overflow-x-auto">
+                <table className="server-state w-full min-w-162.5 border-collapse text-left text-sm">
                   <thead className="border-b border-gray-200 text-ui-13 text-gray-500">
                     <tr>
                       {[
@@ -502,7 +524,7 @@ export function RaftConsole() {
                       ].map((h, i) => (
                         <th
                           key={i}
-                          className="px-3 py-3 font-medium first:pl-0 last:pr-0"
+                          className="px-3 py-3 font-medium"
                         >
                           {h}
                         </th>
@@ -511,8 +533,8 @@ export function RaftConsole() {
                   </thead>
                   <tbody>
                     {cluster?.Nodes.map((n) => (
-                      <tr key={n.ID} className="border-b border-gray-100">
-                        <td className="py-4 pr-3 font-medium">
+                      <tr key={n.ID} aria-selected={selected === n.ID && n.Up} className="border-b border-gray-100">
+                        <td className="px-3 py-4 font-medium">
                           Server {n.ID + 1}
                           {cluster.Live && (
                             <span className="mt-1 block text-ui-11 font-normal text-gray-400">
@@ -522,27 +544,27 @@ export function RaftConsole() {
                             </span>
                           )}
                         </td>
-                        <td
+                        <td data-label="Role"
                           className={`px-3 py-4 capitalize ${n.Role === "leader" ? "text-brand" : "text-gray-500"}`}
                         >
                           {n.Role}
                         </td>
-                        <td className="px-3 py-4 tabular-nums text-gray-600">
+                        <td data-label="Term" className="px-3 py-4 tabular-nums text-gray-600">
                           {cluster.Live && !n.Up ? "n/a" : n.Term}
                         </td>
-                        <td className="px-3 py-4 tabular-nums text-gray-600">
+                        <td data-label="Snapshot through" className="px-3 py-4 tabular-nums text-gray-600">
                           {cluster.Live && !n.Up
                             ? "n/a"
                             : n.Snapshot?.Index || 0}
                         </td>
-                        <td className="px-3 py-4 tabular-nums text-gray-600">
+                        <td data-label="Retained log" className="px-3 py-4 tabular-nums text-gray-600">
                           {cluster.Live && !n.Up ? "n/a" : n.Log?.length || 0}
                         </td>
-                        <td className="px-3 py-4 tabular-nums text-gray-600">
+                        <td data-label="Committed" className="px-3 py-4 tabular-nums text-gray-600">
                           {cluster.Live && !n.Up ? "n/a" : n.Commit}
                         </td>
-                        <td className="max-w-62.5 px-3 py-4 font-mono text-ui-13 text-gray-700">
-                          {Object.entries(n.KV).length
+                        <td data-label="Applied values" className="max-w-62.5 px-3 py-4 font-mono text-ui-13 text-gray-700">
+                          {cluster.Live && !n.Up ? "Unavailable" : Object.entries(n.KV).length
                             ? Object.entries(n.KV).map(
                                 ([storedKey, storedValue], i, entries) => (
                                   <span
@@ -556,10 +578,10 @@ export function RaftConsole() {
                               )
                             : "No rows"}
                         </td>
-                        <td className="py-4 pl-3 text-right">
+                        <td className="px-3 py-4 text-right">
                           <button
-                            className="whitespace-nowrap text-ui-13 text-brand underline-offset-4 hover:underline"
-                            aria-expanded={selected === n.ID}
+                            className="whitespace-nowrap text-ui-13 text-brand underline-offset-4 enabled:hover:underline disabled:text-gray-400"
+                            aria-expanded={selected === n.ID && n.Up}
                             disabled={cluster.Live && !n.Up}
                             title={
                               cluster.Live && !n.Up
@@ -570,7 +592,7 @@ export function RaftConsole() {
                               setSelected(selected === n.ID ? null : n.ID)
                             }
                           >
-                            Inspect log
+                            {cluster.Live && !n.Up ? "Log unavailable" : selected === n.ID ? "Hide log" : "Inspect log"}
                           </button>
                         </td>
                       </tr>
@@ -579,7 +601,7 @@ export function RaftConsole() {
                 </table>
               </div>
               {node && !(cluster?.Live && !node.Up) && (
-                <div className="mt-5 rounded-xl border border-gray-200 p-5">
+                <div key={node.ID} className="server-log mt-5 rounded-2xl bg-slate-50/70 p-5">
                   <div className="flex items-center justify-between gap-4">
                     <h3 className="font-medium">Server {node.ID + 1} log</h3>
                     <button
@@ -612,9 +634,7 @@ export function RaftConsole() {
                       </button>
                     )}
                     <p className="w-full text-xs">
-                      A snapshot keeps the applied values and retry receipts; it
-                      discards only the committed log prefix. Pending entries
-                      remain.
+                      A snapshot keeps the current rows and retry receipts. It removes only committed entries.
                     </p>
                     {!!node.Snapshot?.Index && (
                       <p className="w-full text-xs">
@@ -629,8 +649,7 @@ export function RaftConsole() {
                       <p className="w-full text-xs">
                         Current WAL size:{" "}
                         {(cluster.WALBytes?.[node.ID] || 0).toLocaleString()}{" "}
-                        bytes. Snapshotting rewrites it with one checkpoint and
-                        the remaining suffix.
+                        bytes.
                       </p>
                     )}
                   </div>
@@ -687,26 +706,19 @@ export function RaftConsole() {
                   </div>
                 </div>
               )}
+              <p className="mt-3 text-xs leading-5 text-gray-500">
+                {cluster?.Deployment === "kubernetes"
+                  ? "Kubernetes replaces failed pods and reattaches their storage. Each shard has three voting members."
+                  : cluster?.Live
+                    ? "Servers report their rows independently. Use Read row to verify a value."
+                    : cluster?.Durable
+                      ? "Restarting a server restores its log from disk."
+                      : "This simulation keeps its data in memory."}
+              </p>
             </section>
           </details>
-
-          {cluster?.Deployment === "kubernetes" && (
-            <p className="mt-5 text-sm text-gray-600">
-              Kubernetes deployment: six Pods across two fixed Raft groups.
-              Kubernetes replaces Pods and reattaches their persistent volumes.
-              Use kubectl for Pod replacement; changing the StatefulSet replica
-              count does not change the voting group.
-            </p>
+          </>
           )}
-          <footer className="mt-6 text-xs leading-relaxed text-gray-400">
-            {sharded
-              ? "Two fixed shards run as six independent Go processes. Peer and client-command traffic uses protobuf over gRPC. Each group owns its elections, WALs, snapshots, and retry receipts. Table values are observations; use Read row for a verified read."
-              : cluster?.Live
-                ? "Three independent Go processes exchange protobuf RPCs over localhost gRPC; browser and administration calls use HTTP. Stop kills a process; Restart recovers its own WAL. State is polled separately from each server, so this table is not an atomic cluster snapshot. No sharding yet."
-                : cluster?.Durable
-                  ? "Disk-backed simulation. Three logical servers share one process. Stop discards memory; Restart reloads the WAL. Reset is disabled to protect data."
-                  : "In-memory protocol fixture."}
-          </footer>
         </>
       )}
     </main>

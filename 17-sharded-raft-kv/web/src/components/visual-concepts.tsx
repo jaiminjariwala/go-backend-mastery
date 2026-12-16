@@ -27,11 +27,11 @@ const updated = original.map((row, i) =>
   i === 0 ? { ...row, name: "Maya Chen" } : row,
 );
 const button =
-  "rounded-xl bg-brand px-5 py-3 text-sm font-medium text-white disabled:opacity-40";
+  "rounded-full bg-brand px-4 py-2 text-ui-13 font-medium text-white disabled:opacity-40";
 
 // These scenes are illustrations, not fabricated observations of live servers.
 // Each action changes only its scene; no database request is sent.
-export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
+export function VisualConcepts() {
   const [topic, setTopic] = useState(0);
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState("101");
@@ -137,7 +137,7 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
               aria-label="Network split separates Server 1 from Servers 2 and 3"
               viewBox="0 0 8 520"
               preserveAspectRatio="none"
-              className="pointer-events-none absolute -top-2 left-1/3 hidden h-[calc(100%+8px)] w-2 -translate-x-3 text-red-500 md:block"
+              className="pointer-events-none absolute -top-2 left-1/3 hidden h-[calc(100%+8px)] w-2 -translate-x-2 text-red-500 md:block"
             >
               <path
                 d="M4 4V516"
@@ -148,7 +148,7 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
                 strokeLinecap="round"
               />
             </svg>
-            <div className="pointer-events-none absolute left-[calc(66.6667%+8px)] top-16 z-10 hidden -translate-x-1/2 text-center text-sm font-medium leading-tight text-brand md:block">
+            <div className="pointer-events-none absolute left-[calc(66.6667%+4px)] top-16 z-10 hidden -translate-x-1/2 text-center text-sm font-medium leading-tight text-brand md:block">
               <span>
                 Still
                 <br />
@@ -170,7 +170,7 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
           </>
         )}
         <div
-          className={`grid gap-6 md:grid-cols-3 ${split ? "md:gap-x-12" : ""}`}
+          className="grid gap-6 md:grid-cols-3"
         >
           {[0, 1, 2].map((id) => (
             <div key={id}>
@@ -238,12 +238,12 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
     );
   } else if (topic === 5) {
     diagram = (
-      <div className="grid items-center gap-8 md:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto grid max-w-3xl items-center gap-5 md:grid-cols-[1fr_auto_1fr]">
         <LogPages compacted={step > 0} />
-        <Arrow />
+        <div className="rotate-90 justify-self-center md:rotate-0"><Arrow /></div>
         <div>
           <Table rows={updated} highlight="101" />
-          <p className="mt-4 text-center text-lg text-brand">
+          <p className="mx-auto mt-3 max-w-xs text-center text-sm text-brand">
             {step
               ? "Snapshot through 12 · entries 13 and 14 retained"
               : "Current rows"}
@@ -279,7 +279,6 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
               <Table
                 rows={original.filter((row) => shard(row.id) === group)}
                 highlight={selected}
-                compact
               />
               <div className="mt-4 flex justify-center gap-3">
                 {[0, 1, 2].map((id) => (
@@ -341,7 +340,7 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
           </Panel>
           <Arrow />
           <Panel title="What the server knows">
-            <Table rows={updated} highlight="101" compact />
+            <Table rows={updated} highlight="101" />
             <p className="mt-6 text-center text-lg text-emerald-700">
               {step === 1
                 ? "Leader checked with the group"
@@ -426,7 +425,7 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
           ))}
         </Columns>
         <div className="mx-auto mt-7 max-w-md">
-          <Table rows={original} compact />
+          <Table rows={original} />
         </div>
       </>
     );
@@ -457,40 +456,24 @@ export function VisualConcepts({ onOpenLab }: { onOpenLab?: () => void }) {
           </button>
         ))}
       </nav>
-      <div className="rounded-[32px] bg-slate-50/70 px-5 py-6 sm:px-8">
-        <div style={topic === 0 ? { zoom: 0.94 } : undefined}>
-          <h2 className="mb-5 text-center text-3xl font-semibold tracking-tight sm:text-4xl">
+      <div className="concept-scene rounded-[32px] bg-slate-50/70 px-5 py-6 sm:px-8">
+        <div>
+          <h2 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">
             {topics[topic]}
           </h2>
-          {controls && (
-            <div className="sticky top-3 z-10 mx-auto mb-5 flex w-fit max-w-full flex-wrap justify-center gap-3 rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-sm backdrop-blur">
-              {controls}
+          <div className="sticky top-2 z-20 mx-auto mt-2 mb-6 w-fit max-w-full rounded-2xl bg-slate-50/95 px-2 py-1.5 text-center">
+            <div role="status" aria-atomic="true" className="max-w-xl text-balance">
+              <p className="text-base font-medium tracking-tight">{caption}</p>
+              {detail && <p className="mt-0.5 text-sm leading-5 text-gray-500">{detail}</p>}
             </div>
-          )}
+            {controls && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {controls}
+              </div>
+            )}
+          </div>
           {diagram}
-          <p
-            className="mx-auto mt-6 max-w-4xl text-center text-xl font-semibold leading-tight tracking-tight sm:text-2xl"
-            role="status"
-          >
-            {caption}
-          </p>
-          {detail && (
-            <p className="mx-auto mt-4 max-w-3xl text-center text-base leading-relaxed text-gray-500">
-              {detail}
-            </p>
-          )}
         </div>
-      </div>
-      <div className="mt-4 flex flex-wrap justify-between gap-3 text-xs text-gray-400">
-        <span>Concept illustration · example data</span>
-        {onOpenLab && (
-          <button
-            onClick={onOpenLab}
-            className="text-brand underline underline-offset-4"
-          >
-            Open live cluster →
-          </button>
-        )}
       </div>
     </section>
   );
@@ -567,7 +550,7 @@ function Server({
         </p>
       )}
       <div className={`mt-3 transition-opacity ${offline ? "opacity-40" : ""}`}>
-        <Table rows={rows} highlight={highlight} staleKey={staleKey} compact />
+        <Table rows={rows} highlight={highlight} staleKey={staleKey} />
       </div>
       {note && <p className="mt-4 text-center text-sm text-brand">{note}</p>}
     </div>
@@ -577,25 +560,23 @@ function Table({
   rows,
   highlight,
   staleKey,
-  compact,
   onSelect,
 }: {
   rows: Row[];
   highlight?: string;
   staleKey?: string;
-  compact?: boolean;
   onSelect?: (id: string) => void;
 }) {
   return (
-    <div className="reference-table">
+    <div className="reference-table mx-auto w-full max-w-full">
       <h3
-        className={`reference-table-title text-center font-medium text-gray-600 ${compact ? "py-2 text-sm" : "py-4 text-xl"}`}
+        className="reference-table-title py-2 text-center text-sm font-medium text-gray-600"
       >
         USERS TABLE
       </h3>
       <div className="reference-table-grid">
         <table
-          className={`w-full border-collapse text-left ${compact ? "text-base" : "text-xl sm:text-2xl"}`}
+          className="w-full border-collapse text-left text-base"
         >
           <thead className="bg-gray-100 text-gray-500">
             <tr>
@@ -655,7 +636,7 @@ function shard(key: string) {
 // confusing the log history with the rows produced by applying that history.
 function LogPages({ compacted }: { compacted: boolean }) {
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <div className="mx-auto w-full max-w-xs">
       <svg
         viewBox="0 0 400 460"
         className="w-full"
