@@ -1,0 +1,178 @@
+/* Portfolio article guide, anchored above its options in the replay toolbar. */
+.replay-speed {
+  position: relative;
+  flex: 0 0 80px;
+  height: 32px;
+  margin-left: 8px;
+}
+.speed-panel {
+  --limit: calc(100vw - 32px);
+  --panel: min(max(var(--list-width, 78px), var(--pill, 44px)), var(--limit));
+  --row-height: 26px;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: auto 0fr;
+  justify-items: center;
+  width: min(var(--pill, 44px), var(--limit));
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fafaf9;
+  box-shadow: 0 0 0 .5px #00000012, 0 1px 2px #0000000a,
+    0 6px 14px -4px #00000012, 0 18px 40px -12px #00000024;
+  color: rgb(18 18 18 / 78%);
+  font-size: 13px;
+  font-weight: 490;
+  letter-spacing: -.096px;
+  line-height: 18px;
+  transform: translateX(-50%);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+.speed-panel[data-open="true"] {
+  grid-template-rows: auto 1fr;
+  width: var(--panel);
+  border-radius: 16px;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .speed-panel {
+      background: rgb(253 253 252 / 30%);
+      -webkit-backdrop-filter: blur(5px) contrast(.7) brightness(1.2) saturate(1.9);
+      backdrop-filter: blur(5px) var(--lens,) contrast(.7) brightness(1.2) saturate(1.9);
+    }
+    .speed-panel[data-open="true"] {
+      background: linear-gradient(155deg, #ffffff8c, #ffffff52 46%, #fafaff73);
+      -webkit-backdrop-filter: blur(12px) saturate(1.65) contrast(.75) brightness(1.13);
+      backdrop-filter: blur(12px) saturate(1.65) contrast(.75) brightness(1.13);
+      box-shadow: 0 0 0 .5px #35354f1a, 0 4px 14px -10px #35354f66,
+        0 11px 28px -10px #35354f29;
+    }
+    .speed-panel[data-open="true"]::before {
+      background: linear-gradient(145deg, white, #ffffff50 36%, #ffffff26 64%, white);
+    }
+    .speed-panel[data-open="true"]::after {
+      box-shadow: inset 0 2px 4px #fffe, inset 0 -4px 4px #ffffff80,
+        inset 0 -4px 16px #ffffffb3, inset 0 4px 10px #6f6f7512;
+    }
+  }
+}
+.speed-panel::before, .speed-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.speed-panel::before {
+  padding: 1px;
+  background: linear-gradient(170deg, white, #fff9 30%, #ffffff40 62%, #ffffffb3);
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+}
+.speed-panel::after {
+  box-shadow: inset 0 1px 1px #ffffffe6, inset 0 6px 10px -6px #fffc,
+    inset 0 -8px 12px -10px #00000012;
+}
+.speed-panel button {
+  position: relative;
+  grid-row: 1;
+  width: 100%;
+  min-height: 32px;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.speed-panel button::before {
+  content: "";
+  position: absolute;
+  inset: auto 12px 0;
+  height: 1px;
+  background: #0000000e;
+  opacity: 0;
+}
+.speed-panel[data-open="true"] button::before { opacity: 1 }
+.speed-label {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  width: max-content;
+  max-width: var(--limit);
+  white-space: nowrap;
+}
+.speed-label span:last-child { overflow: hidden; text-overflow: ellipsis }
+.speed-clip {
+  grid-row: 2;
+  width: max-content;
+  max-width: var(--limit);
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  opacity: 0;
+}
+.speed-panel[data-open="true"] .speed-clip { opacity: 1 }
+.speed-panel [role=listbox] {
+  position: relative;
+  flex: none;
+  padding: 6px;
+  max-height: calc(100dvh - 110px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.speed-panel [role=listbox]::before {
+  content: "";
+  position: absolute;
+  inset: 0 6px auto;
+  height: var(--row-height);
+  border-radius: 24px;
+  background: #00000009;
+  transform: translateY(var(--row, 0px));
+  opacity: 0;
+  pointer-events: none;
+}
+.speed-panel [role=listbox][data-highlight=true]::before { opacity: 1 }
+.speed-panel [role=option] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--row-height);
+  padding: 0 10px 0 30px;
+  color: rgb(18 18 18 / 78%);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.speed-panel [role=option] svg { position: absolute; left: 7px }
+.speed-panel [role=option]:is(:hover, :focus-visible, [aria-selected=true]) { color: #111 }
+.speed-panel button:focus { outline: none }
+.speed-panel button:focus-visible .speed-label { text-decoration: underline; text-underline-offset: 3px }
+@media (pointer: coarse) {
+  .speed-panel { --row-height: 38px; }
+  .speed-panel [role=option]:active { background: #00000009; border-radius: 22px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .speed-panel {
+    transition: grid-template-rows .32s cubic-bezier(.32,0,.2,1), width .34s var(--ease),
+      border-radius .3s, background-color .25s;
+  }
+  .speed-panel[data-open="true"] { transition-duration: .4s,.4s,.3s,.25s }
+  .speed-clip, .speed-panel button::before { transition: opacity .2s }
+  .speed-panel [role=listbox]::before { transition: opacity .12s, transform .18s var(--ease) }
+  .speed-panel [role=option] { transition: color .15s }
+  .speed-label span:last-child { animation: changeReplaySpeed .24s ease-out }
+}
+@keyframes changeReplaySpeed {
+  from { opacity: 0; transform: translateY(3px); filter: blur(2px) }
+}

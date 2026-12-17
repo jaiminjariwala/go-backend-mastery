@@ -4,6 +4,10 @@ import type { PeerObservation } from "./types";
 export const REQUEST_HOP_SECONDS = 2.4;
 export const REQUEST_TRAVEL_SECONDS = REQUEST_HOP_SECONDS * 2;
 
+export const peerTravel = (event: PeerObservation) => event.Kind === "ack" ? 1.6 : 2;
+export const REPLY_DELAY = 0.25;
+export const replayEnd = (applyAt: number) => applyAt + REPLY_DELAY + REQUEST_TRAVEL_SECONDS + 1.2;
+
 export const playbackEventKey = (event: PeerObservation) =>
   `${event.From}:${event.To}:${event.Kind}`;
 
@@ -34,9 +38,11 @@ export function collectPlaybackEvents(
     if (events.has(key)) continue;
     events.set(key, event);
     const ack = event.Kind === "ack";
-    let start =
-      (ack ? REQUEST_TRAVEL_SECONDS + 2.4 : REQUEST_TRAVEL_SECONDS) +
-      (ack ? event.From : event.To) * 0.1;
+    // The longer outside lane departs first and returns last. Keep the two
+    // labels separate where the paths meet at the leader.
+    const outside = Math.abs(event.From - event.To) === 2;
+    let start = REQUEST_TRAVEL_SECONDS +
+      (ack ? 2.55 + (outside ? 0.38 : 0) : outside ? 0 : 0.32);
     if (ack) {
       const copyStart = starts[`${event.To}:${event.From}:append`];
       if (copyStart !== undefined) start = Math.max(start, copyStart + 2.15);
@@ -49,14 +55,14 @@ export function collectPlaybackEvents(
     0,
     ...[...events.values()].map(
       (event) =>
-        starts[playbackEventKey(event)] + (event.Kind === "ack" ? 1.3 : 2),
+        starts[playbackEventKey(event)] + peerTravel(event),
     ),
   );
-  const applyAt = Math.max(REQUEST_TRAVEL_SECONDS + 4, lastArrival + 0.15);
+  const applyAt = Math.max(REQUEST_TRAVEL_SECONDS + 4.7, lastArrival + 0.45);
   return {
     events: [...events.values()],
     starts,
     applyAt,
-    endAt: applyAt + REQUEST_TRAVEL_SECONDS + 0.4,
+    endAt: replayEnd(applyAt),
   };
 }

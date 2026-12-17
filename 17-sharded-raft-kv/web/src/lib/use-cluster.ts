@@ -9,9 +9,9 @@ import type {
   ClientExchange,
 } from "./types";
 
-export function useCluster(key = "") {
+export function useCluster() {
   const shardCountRef = useRef(1);
-  const [cluster, setCluster] = useState<Cluster | null>(null);
+  const [shards, setShards] = useState<Cluster[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
@@ -19,8 +19,7 @@ export function useCluster(key = "") {
   const lock = useRef(false);
   const [selectedShard, setSelectedShard] = useState(0);
   const shardRef = useRef(0);
-  const keyRef = useRef(key);
-  keyRef.current = key;
+  const cluster = shards[selectedShard] ?? null;
   const selectShard = useCallback((id: number) => {
     shardRef.current = id;
     setSelectedShard(id);
@@ -99,6 +98,7 @@ export function useCluster(key = "") {
         // Take a before-sample from the owning group, even if another shard is
         // selected. Failure to observe must not block the real client request.
         const owner = shardOwner(write?.Key || key, shardCountRef.current);
+        selectShard(owner);
         let beforeRows: ClientExchange["BeforeRows"];
         if (operation !== "read") {
           try {
@@ -140,7 +140,20 @@ export function useCluster(key = "") {
           cache: "no-store",
           signal: AbortSignal.timeout(6000),
         });
-        if (!response.ok) throw new Error(await response.text());
+        if (!response.ok) {
+          const message = (await response.text()).trim().replace(/^rpc error: code = \w+ desc = /, "");
+          if (operation === "read" && message.startsWith("Read could not confirm a majority")) {
+            throw new Error(`Couldn’t verify “${key}”. Shard ${owner + 1} didn’t get two votes in time. No value was returned.`);
+          }
+          if (/\bnot leader\b/i.test(message)) {
+            const reason = target === undefined
+              ? "The server contacted by the controller is no longer the leader."
+              : "Server " + (target + 1) + " received the request but rejected it because it isn’t the leader of Shard " + (owner + 1) + ".";
+            const next = target === undefined ? "Wait for the election to finish." : "Choose Automatic in Network experiments.";
+            throw new Error(reason + " " + next + (write ? " Then retry the earlier request." : " Then read again."));
+          }
+          throw new Error(message);
+        }
         const result = (await response.json()) as Receipt;
         setReceipt(result);
         setExchange({
@@ -150,6 +163,7 @@ export function useCluster(key = "") {
           Operation: operation,
           Key: result.Key,
           Phase: "returned",
+          HTTPStatus: response.status,
           ShardID: result.ShardID,
           ServerID: result.ServerID,
         });
@@ -185,6 +199,7 @@ export function useCluster(key = "") {
   );
   const request = useCallback(async (action?: Action) => {
     // Background observation may skip a refresh, but must not swallow a click.
+    const requestedShard = shardRef.current;
     if (action) setBusy(true);
     while (lock.current) {
       if (!action) return false;
@@ -193,32 +208,28 @@ export function useCluster(key = "") {
     lock.current = true;
     if (action) setBusy(true);
     try {
-      const requestedShard = shardRef.current;
-      const response = await fetch(`/api/cluster?shard=${requestedShard}`, {
-        method: action ? "POST" : "GET",
-        headers: action ? { "Content-Type": "application/json" } : undefined,
-        body: action ? JSON.stringify(action) : undefined,
-        cache: "no-store",
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok) {
-        throw new Error(await response.text());
-      }
-      const snapshot = (await response.json()) as Cluster;
-      shardCountRef.current = snapshot.ShardCount || 1;
-      let overview: Pick<Cluster, "Shards" | "Route"> = {};
-      if ((snapshot.ShardCount || 1) > 1) {
-        const all = await fetch(
-          `/api/shards?key=${encodeURIComponent(keyRef.current)}`,
-          { cache: "no-store", signal: AbortSignal.timeout(4000) },
-        );
-        if (!all.ok)
-          throw new Error("Cannot observe shard routing. Refresh state.");
-        overview = await all.json();
-      }
-      // Ignore a slow result from a shard the student has already left.
-      if (requestedShard === shardRef.current)
-        setCluster({ ...snapshot, ...overview });
+      // Observe both sets of rows. Only the inspected group receives a control
+      // action, even if the user changes the selection while it is pending.
+      const observe = async (id: number, command?: Action): Promise<Cluster> => {
+        const response = await fetch(`/api/cluster?shard=${id}`, {
+          method: command ? "POST" : "GET",
+          headers: command ? { "Content-Type": "application/json" } : undefined,
+          body: command ? JSON.stringify(command) : undefined,
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error(await response.text());
+        return response.json();
+      };
+      const snapshot = await observe(requestedShard, action);
+      const count = snapshot.ShardCount || 1;
+      const samples = await Promise.all(
+        Array.from({ length: count }, (_, id) =>
+          id === requestedShard ? snapshot : observe(id),
+        ),
+      );
+      shardCountRef.current = count;
+      setShards(samples);
       setError("");
       return true;
     } catch (e) {
@@ -232,11 +243,7 @@ export function useCluster(key = "") {
   }, []);
   useEffect(() => {
     void request();
-  }, [request, selectedShard]);
-  useEffect(() => {
-    const timer = setTimeout(() => void request(), 180);
-    return () => clearTimeout(timer);
-  }, [key, request]);
+  }, [request]);
   useEffect(() => {
     if (!cluster?.Live) return;
     const timer = setInterval(() => void request(), 600);
@@ -263,10 +270,12 @@ export function useCluster(key = "") {
   }, [request]);
   return {
     recover,
+    shards,
     cluster,
     selectedShard,
     selectShard,
-    error: clientError || error,
+    error,
+    clientError,
     busy: busy || clientBusy,
     clientBusy,
     exchange,

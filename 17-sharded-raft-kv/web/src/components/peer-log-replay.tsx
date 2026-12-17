@@ -1,67 +1,53 @@
 "use client";
 
+import { FlowTrace } from "./flow-trace";
 import { useReducedMotion } from "motion/react";
-import { playbackEventKey } from "@/lib/playback-events";
+import { peerTravel, playbackEventKey } from "@/lib/playback-events";
 import type { OperationPlayback } from "@/lib/use-operation-playback";
-
 import { replicaRoute, type ReplicaBox as Box } from "@/lib/replica-route";
 
-// Position is driven by one parent-owned clock. Remounting on a shard switch
-// cannot restart a log page or an acknowledgement that has already finished.
-export function PeerLogReplay({
-  playback,
-  boxes,
-}: {
+function PeerMessage({ path, progress, ack, label }: {
+  path: string;
+  progress: number;
+  ack: boolean;
+  label: string;
+}) {
+  if (progress <= 0 || progress >= 1) return null;
+  const visibility = Math.min(1, progress * 7, (1 - progress) * 7);
+  return (
+    <g role="img" aria-label={label} color={ack ? "#5954c6" : "#265fcd"} opacity={visibility}>
+      <FlowTrace path={path} progress={progress}>
+        <rect x="-24" y="-11" width="48" height="22" rx="11"
+          stroke={ack ? "#b6b3eb" : "#a1c2ff"} strokeWidth="1"
+          fill={ack ? "#f3f2ff" : "#f0f6ff"} />
+        <g transform="translate(-13 0)">
+          {ack ? (
+            <path d="M-4 0 L-1 3 L4 -3" strokeWidth="1.9" />
+          ) : (
+            <path d="M-4 -6 H1 L5 -2 V6 H-4 Z M1 -6 V-2 H5 M-1.5 1 H2.5 M-1.5 3.5 H1" strokeWidth="1.25" />
+          )}
+        </g>
+        <text x="6" y="3.6" fill="currentColor" stroke="none" fontSize="10"
+          fontWeight="700" letterSpacing=".35" textAnchor="middle">{ack ? "ACK" : "LOG"}</text>
+      </FlowTrace>
+    </g>
+  );
+}
+
+export function PeerLogReplay({ playback, boxes, stacked }: {
   playback: OperationPlayback | null;
   boxes: Box[];
+  stacked: boolean;
 }) {
   const reduce = useReducedMotion();
   if (!playback?.active || reduce || boxes.length !== 3) return null;
-  return (
-    <>
-      {playback.events.map((event) => {
-        const a = boxes[event.From],
-          b = boxes[event.To];
-        if (!a || !b) return null;
-        const ack = event.Kind === "ack";
-        const start = playback.starts[playbackEventKey(event)];
-        const duration = ack ? 1.3 : 2;
-        const progress = (playback.elapsed - start) / duration;
-        if (progress < 0 || progress > 1) return null;
-        const path = replicaRoute(a, b);
-        return (
-          <div
-            key={`${playback.run}:${event.ID}`}
-            aria-label={`${ack ? "Acknowledgement" : event.Delete ? "Delete log instruction" : "Save log instruction"} from Server ${event.From + 1} to Server ${event.To + 1} for ${event.Key}`}
-            className="pointer-events-none absolute left-0 top-0 z-20"
-            style={{
-              offsetPath: `path("${path}")`,
-              offsetRotate: "0deg",
-              offsetAnchor: "center",
-              offsetDistance: `${progress * 100}%`,
-            }}
-          >
-            {ack ? (
-              <div className="rounded-full bg-reply px-2 py-0.5 text-xs font-medium text-white">
-                ACK
-              </div>
-            ) : (
-              <div className="w-24 rounded-lg border border-stone-300 bg-stone-50 px-2 py-2 text-center shadow-md">
-                <div className="mb-1 text-sm font-semibold text-brand">LOG</div>
-                <div className="text-xs font-semibold">
-                  {event.Delete ? "Delete" : "Save"}
-                </div>
-                <div
-                  className="truncate text-xs text-gray-700"
-                  title={event.Key}
-                >
-                  {event.Key}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </>
-  );
+  return playback.events.map(event => {
+    const start = playback.starts[playbackEventKey(event)];
+    const a = boxes[event.From], b = boxes[event.To];
+    if (!a || !b) return null;
+    const ack = event.Kind === "ack";
+    return <PeerMessage key={event.ID} ack={ack}
+      label={`${ack ? "Acknowledgment" : event.Delete ? "Delete log entry" : "Save log entry"} from Server ${event.From + 1} to Server ${event.To + 1} for ${event.Key}`}
+      path={replicaRoute(a, b, stacked)} progress={(playback.elapsed - start) / peerTravel(event)} />;
+  });
 }

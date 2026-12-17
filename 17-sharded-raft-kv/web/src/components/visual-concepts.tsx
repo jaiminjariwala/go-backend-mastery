@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { HashLesson, VotingExample } from "./routing-lessons";
 import { ReplicaArtwork } from "./replica-artwork";
 
 const topics = [
@@ -14,6 +15,8 @@ const topics = [
   "Reads & retries",
   "gRPC",
   "Kubernetes",
+  "How hashing works",
+  "Why two votes?",
 ];
 const names = ["Maya", "Noah", "Ava", "Leo", "Ivy"];
 const colors = ["#9a83e7", "#5078ed", "#9a83e7", "#56b77a", "#1caaa8"];
@@ -31,7 +34,7 @@ const button =
 
 // These scenes are illustrations, not fabricated observations of live servers.
 // Each action changes only its scene; no database request is sent.
-export function VisualConcepts() {
+export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   const [topic, setTopic] = useState(0);
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState("101");
@@ -52,7 +55,13 @@ export function VisualConcepts() {
   let detail = "";
   let controls: React.ReactNode = null;
 
-  if (topic === 0) {
+  if (topic === 10 || topic === 11) {
+    caption = topic === 10 ? "Only the key determines the shard. Try a different name." : "A majority prevents two halves from confirming conflicting changes.";
+    detail = topic === 11 ? "This example leaves your live servers running." : "";
+    diagram = <div className="route-lessons">
+      {topic === 10 ? <HashLesson initialKey={lastKey || "Maya"} /> : <VotingExample />}
+    </div>;
+  } else if (topic === 0) {
     diagram = (
       <div className="mx-auto max-w-lg">
         <Table rows={original} highlight="101" />
@@ -442,7 +451,7 @@ export function VisualConcepts() {
   return (
     <section className="mt-7" aria-label="Visual database concepts">
       <nav
-        className="mb-8 flex flex-wrap justify-center gap-2"
+        className="mx-auto mb-6 flex max-w-[850px] flex-wrap justify-center gap-2"
         aria-label="Concepts"
       >
         {topics.map((name, i) => (
@@ -456,7 +465,7 @@ export function VisualConcepts() {
           </button>
         ))}
       </nav>
-      <div className="concept-scene rounded-[32px] bg-slate-50/70 px-5 py-6 sm:px-8">
+      <div key={topic} className="concept-scene rounded-[32px] bg-slate-50/70 px-5 py-6 sm:px-8">
         <div>
           <h2 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">
             {topics[topic]}

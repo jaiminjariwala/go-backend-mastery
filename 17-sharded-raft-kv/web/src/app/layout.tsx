@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "@fontsource-variable/figtree";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Distributed Database Playground",
+  title: "Sharded Distributed Database with Raft Consensus",
   description:
-    "Save a row, stop a server, and see how a distributed database recovers.",
+    "Explore a sharded key-value store built in Go. Follow requests, watch Raft elect a leader, and test how the database recovers from failures.",
 };
 export default function Layout({
   children,

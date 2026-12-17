@@ -98,6 +98,15 @@ Open <http://127.0.0.1:8083/>. The controller listens on `8084`; replica ports a
 
 For a production frontend build, set `RAFT_API_ORIGIN` to the Go controller address during `npm run build`. The browser still uses same-origin HTTP; Next.js proxies API requests.
 
+For a separate practice database with names as keys and cities as values, start the
+controller with the following command instead of the default command. In the live
+cluster, save `Maya = Seattle` and `Kai = Boston` to see one key on each shard.
+Restart with the default command to return to your original rows.
+
+```sh
+go run ./17-sharded-raft-kv -data-dir 17-sharded-raft-kv/data-live/name-practice
+```
+
 ## Try the live cluster
 
 1. Save a test row and use **Read row** to verify it.

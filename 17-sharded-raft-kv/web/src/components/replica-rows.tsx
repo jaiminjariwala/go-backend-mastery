@@ -1,5 +1,6 @@
 "use client";
 
+import { hashKey } from "@/lib/shard-owner";
 import { motion, useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -11,6 +12,8 @@ interface Props {
   label: string;
   applied?: boolean;
   shardNumber?: number;
+  traceId?: number;
+  tracedKey?: string;
   playbackLabel?: string;
 }
 
@@ -49,6 +52,18 @@ function ReplicaValue({ value }: { value: string }) {
   );
 }
 
+function revealRow(container: HTMLDivElement | null, key: string) {
+  if (!container) return;
+  const row = Array.from(container.querySelectorAll<HTMLElement>("[data-row-key]"))
+    .find(element => element.dataset.rowKey === key);
+  if (!row) return;
+  const bounds = container.getBoundingClientRect();
+  const header = container.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+  const cell = row.getBoundingClientRect();
+  if (cell.bottom > bounds.bottom || cell.top < bounds.top + header)
+    container.scrollTop += cell.top - bounds.top - header;
+}
+
 // These are current applied rows, not a history of the last request.
 // Compare values across observations so a refresh never highlights old rows as new.
 export function ReplicaRows({
@@ -58,6 +73,8 @@ export function ReplicaRows({
   onEdit,
   label,
   applied = true,
+  tracedKey,
+  traceId,
 }: Props) {
   const reduce = useReducedMotion();
   const previous = useRef(values);
@@ -66,6 +83,11 @@ export function ReplicaRows({
   const [changedKeys, setChangedKeys] = useState<Set<string>>(new Set());
   const all = Object.entries(values).sort(([a], [b]) => a.localeCompare(b));
   const rows = online ? all : [];
+  // Reveal a read once per operation, leaving manual scrolling alone during polls.
+  const tracedIndex = rows.findIndex(([key]) => key === tracedKey);
+  useLayoutEffect(() => {
+    if (tracedKey !== undefined && tracedIndex >= 0) revealRow(scroller.current, tracedKey);
+  }, [traceId, tracedKey, tracedIndex]);
   useEffect(() => {
     if (!online) return;
     const changed = Object.keys(values).filter(
@@ -76,19 +98,7 @@ export function ReplicaRows({
     setChangedKeys(new Set(changed));
     if (clearHighlight.current) clearTimeout(clearHighlight.current);
     clearHighlight.current = setTimeout(() => setChangedKeys(new Set()), 2600);
-    // Bring the actual changed row into view inside its table, not the whole page.
-    const container = scroller.current;
-    const row =
-      container &&
-      Array.from(
-        container.querySelectorAll<HTMLElement>("[data-row-key]"),
-      ).find((element) => element.dataset.rowKey === changed[0]);
-    if (container && row) {
-      const bounds = container.getBoundingClientRect();
-      const cell = row.getBoundingClientRect();
-      if (cell.bottom > bounds.bottom || cell.top < bounds.top + 30)
-        container.scrollTop += cell.top - bounds.top - 30;
-    }
+    revealRow(scroller.current, changed[0]);
   }, [values, online]);
   useEffect(
     () => () => {
@@ -126,7 +136,7 @@ export function ReplicaRows({
                 data-row-key={key}
                 initial={false}
                 animate={{
-                  backgroundColor: changedKeys.has(key) ? "#f5f3ff" : "transparent",
+                  backgroundColor: changedKeys.has(key) ? "#f5f3ff" : tracedKey === key ? "#edf4ff" : "rgba(237, 244, 255, 0)",
                 }}
                 exit={{ opacity: 0, backgroundColor: "#fee2e2" }}
                 transition={{ duration: reduce ? 0 : 0.6 }}
@@ -165,12 +175,7 @@ export function ReplicaRows({
                           "#9a83e7",
                           "#56b77a",
                           "#1caaa8",
-                        ][
-                          Math.max(
-                            0,
-                            Number(key.match(/\d+$/)?.[0] || 101) - 101,
-                          ) % 5
-                        ],
+                        ][hashKey(key) % 5],
                       }}
                     />
                     <ReplicaValue value={value} />

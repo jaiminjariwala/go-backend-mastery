@@ -25,6 +25,7 @@ export interface ClientExchange {
   Target?: number;
   Key: string;
   Phase: "waiting" | "returned" | "failed";
+  HTTPStatus?: number;
   ShardID?: number;
   ServerID?: number;
 }
