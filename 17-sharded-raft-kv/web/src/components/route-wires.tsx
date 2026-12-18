@@ -3,7 +3,7 @@ import { FlowTrace } from "./flow-trace";
 import type { ClientExchange, Receipt } from "@/lib/types";
 import type { OperationPlayback } from "@/lib/use-operation-playback";
 import { REPLY_DELAY, REQUEST_TRAVEL_SECONDS, peerTravel, playbackEventKey } from "@/lib/playback-events";
-import { replicaLeftEdge, type ReplicaBox as Box } from "@/lib/replica-route";
+import { replicaLeftEdge, replicaLink, type ReplicaBox as Box } from "@/lib/replica-route";
 
 // Shards describe ownership, not an extra network hop. Split the outward
 // journey into HTTP, the local hash decision and gRPC on the replay clock.
@@ -63,20 +63,15 @@ export function RouteCaption({ playback, exchange, selected, remainder, receipt 
   </p>;
 }
 
-// Circular elbows keep both approaches tangent to the arrowheads. Put the
-// long vertical run in its own lane clear of the replica links.
+// Match the replica links' rounded bends while keeping a separate vertical lane.
 function curve(x: number, y: number, toX: number, toY: number, lane = .5) {
   const dy = toY - y;
   if (Math.abs(dy) < 1) return `M ${x} ${y} H ${toX}`;
   const mid = x + (toX - x) * lane;
-  const radius = Math.max(0, Math.min(21, Math.abs(dy) / 2, mid - x - 11, toX - mid - 11));
+  const radius = Math.max(0, Math.min(replicaLink.radius, Math.abs(dy) / 2, mid - x - 11, toX - mid - 11));
   if (!radius) return `M ${x} ${y} C ${mid} ${y}, ${mid} ${toY}, ${toX} ${toY}`;
-  const down = dy > 0 ? 1 : 0;
   const delta = Math.sign(dy) * radius;
-  return `M ${x} ${y} H ${mid - radius}
-    a ${radius} ${radius} 0 0 ${down} ${radius} ${delta}
-    V ${toY - delta}
-    a ${radius} ${radius} 0 0 ${1 - down} ${radius} ${delta} H ${toX}`.replace(/\s+/g, " ");
+  return `M ${x} ${y} H ${mid - radius} Q ${mid} ${y} ${mid} ${y + delta} V ${toY - delta} Q ${mid} ${toY} ${mid + radius} ${toY} H ${toX}`;
 }
 
 export type RouteBox = Box & { bottom: number };
@@ -100,12 +95,13 @@ export function RouteWires({client, controller, stacked, target, playback, faile
   // Hashing is local to the controller. There is just one gRPC call,
   // directly to the chosen server, with no device in between.
   const exit = controller.x + controller.width / 2 + 8;
-  const end = target ? replicaLeftEdge(target) - 5 : 0;
+  const end = target ? replicaLeftEdge(target) : 0;
   const bottom = controller.bottom + 4;
   const laneY = bottom + 34;
   const portY = target ? target.y + (stacked ? -16 : Math.sign(target.y - controller.y) * 19) : 0;
+  const bend = replicaLink.radius;
   const rpc = !target ? "" : stacked
-    ? `M ${controller.x} ${bottom} v 22 Q ${controller.x} ${laneY} ${controller.x-12} ${laneY} H 22 Q 10 ${laneY} 10 ${laneY+12} V ${portY-12} Q 10 ${portY} 22 ${portY} H ${end}`
+    ? `M ${controller.x} ${bottom} V ${laneY - bend} Q ${controller.x} ${laneY} ${controller.x - bend} ${laneY} H ${10 + bend} Q 10 ${laneY} 10 ${laneY + bend} V ${portY - bend} Q 10 ${portY} ${10 + bend} ${portY} H ${end}`
     : curve(exit, controller.y, end, portY, .54);
   // Walk the exact same curves backwards on a confirmed response. The
   // controller uses the gap between the two legs to prepare the HTTP reply.
@@ -142,9 +138,11 @@ export function RouteWires({client, controller, stacked, target, playback, faile
     </g>
   );
   return (
-    <g fill="none" strokeWidth="1.5">
+    <g fill="none" strokeWidth={replicaLink.strokeWidth}>
       {wire(http, 0, HTTP_END)}
-      {rpc && wire(rpc, HASH_END, REQUEST_TRAVEL_SECONDS, failed)}
+      {rpc && (playback || failed
+        ? wire(rpc, HASH_END, REQUEST_TRAVEL_SECONDS, failed)
+        : <path className="flow-link" d={rpc} stroke={replicaLink.stroke} />)}
       {entry - start > 32 && !replicating && label((entry + start) / 2, client.y, "HTTP", returning ? httpStatus : "POST", returning && !atController)}
       {rpc && !replicating && label(rpcX, stacked ? laneY : controller.y, "gRPC", rpcLabel, !!playback && !returning && t < HASH_END)}
     </g>

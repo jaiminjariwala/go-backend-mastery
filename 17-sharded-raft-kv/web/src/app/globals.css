@@ -6,7 +6,7 @@
   --color-brand-hover: #2157ba;
   --color-explanation: #576276;
   --color-request: #515862;
-  --color-reply: #20242b;
+  --color-reply: var(--color-request);
   --color-dropped: #c28b72;
   --color-warning: #a47254;
   --color-warning-muted: #ae755c;

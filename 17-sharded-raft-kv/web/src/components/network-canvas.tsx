@@ -22,6 +22,7 @@ import { usePulses } from "@/lib/use-pulses";
 import {
   replicaRoute as peerRoute,
   replicaLeftEdge,
+  replicaLink,
   type ReplicaBox as Box,
 } from "@/lib/replica-route";
 
@@ -251,9 +252,9 @@ export function NetworkCanvas({
                   stroke={
                     cluster?.Isolated?.[a] || cluster?.Isolated?.[b]
                       ? "#b78264"
-                      : "#aeb5bc"
+                      : replicaLink.stroke
                   }
-                  strokeWidth="1.5"
+                  strokeWidth={replicaLink.strokeWidth}
                   strokeDasharray={
                     !servers[a]?.Up ||
                     !servers[b]?.Up ||
