@@ -1,6 +1,6 @@
 .route-lessons {
   --ink: #171b22;
-  --secondary: #576276;
+  --secondary: var(--color-explanation);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   margin: 30px auto 0;

@@ -105,12 +105,13 @@ export function NetworkCanvas({
           height: r.height,
         };
       };
-      // Route to the hardware from the side, but clear the captions when
-      // the layout stacks and a wire leaves through the bottom.
+      // Meet the side of the controller panel at the hardware's height.
+      // Stacked layouts run the outgoing wire below the entire panel.
       const device = (node: HTMLElement | null): RouteBox | null => {
         if (!node) return null;
+        const frame = node.getBoundingClientRect();
         const art = box(node.querySelector(".node-art") ?? node);
-        return art && { ...art, bottom: node.getBoundingClientRect().bottom - base.top };
+        return art && { ...art, width: frame.width, bottom: frame.bottom - base.top };
       };
       const result = anchors.current.map(box);
       if (result.length === 3 && result.every((v): v is Box => v !== null))
@@ -469,13 +470,13 @@ export function NetworkCanvas({
               {atController && receipt ? (
                 <div className="controller-result">
                   <span>Server {(receipt.ServerID ?? 0) + 1} · {outcome(receipt)}</span>
-                  <strong title={response ?? undefined}>{response}</strong>
+                  <span title={response ?? undefined}>{response}</span>
                 </div>
               ) : sharded && exchange && sameShard ? (
                 <div key={exchange.ID} className="controller-calculation">
-                  <span>FNV-1a of <b title={exchange.Key}>{exchange.Key}</b></span>
+                  <span title={exchange.Key}>FNV-1a of {exchange.Key}</span>
                   <span>{hash.toLocaleString("en-US")} ÷ {groups.length}</span>
-                  <strong>Remainder {hash % groups.length} → Shard {selected + 1}</strong>
+                  <span>Remainder&nbsp;{hash % groups.length} → Shard&nbsp;{selected + 1}</span>
                 </div>
               ) : (
                 <p className="controller-hint">{sharded
