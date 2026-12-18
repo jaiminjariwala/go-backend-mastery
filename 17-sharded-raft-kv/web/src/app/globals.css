@@ -674,7 +674,6 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 .db-scroll th:last-child { width: 27%; }
 .db-scroll :is(th, td) { height: 30px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-scroll td > span { margin-right: 8px; }
-.db-scroll tr[data-match=true] { background: #f1f2f4; }
 .db-scroll button { font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .db-scroll button:hover { text-decoration: underline; }
 .db-note { margin-top: 8px; font-size: 12px; }

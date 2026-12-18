@@ -22,9 +22,8 @@ export function observeShard(shard: Cluster) {
 
 export type ObservedShard = ReturnType<typeof observeShard>;
 
-export function DatabaseTable({ groups, exchange, onEdit }: {
+export function DatabaseTable({ groups, onEdit }: {
   groups: ObservedShard[];
-  exchange: ClientExchange | null;
   onEdit: (key: string, value: string) => void;
 }) {
   const rows = groups.flatMap(group => group.rows).sort((a, b) => a.key.localeCompare(b.key));
@@ -40,7 +39,7 @@ export function DatabaseTable({ groups, exchange, onEdit }: {
           <thead><tr><th>Key</th><th>Value</th><th>Shard</th></tr></thead>
           <tbody>
             {rows.map(({key, value, shard}) => (
-              <tr key={key} data-match={exchange?.Key === key}>
+              <tr key={key}>
                 <td><button title={`Load key ${key}`} onClick={() => onEdit(key, value)}>{key}</button></td>
                 <td title={value}><RowDot rowKey={key} />{value || "“”"}</td>
                 <td>Shard {shard + 1}</td>

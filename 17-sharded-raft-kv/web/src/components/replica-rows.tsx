@@ -145,7 +145,7 @@ export function ReplicaRows({
                 data-row-key={key}
                 initial={false}
                 animate={{
-                  backgroundColor: changedKeys.has(key) ? "#e5e7ea" : tracedKey === key ? "#f1f2f4" : "transparent",
+                  backgroundColor: changedKeys.has(key) ? "#e5e7ea" : "transparent",
                 }}
                 exit={{ opacity: 0, backgroundColor: "#fee2e2" }}
                 transition={{ duration: reduce ? 0 : 0.6 }}

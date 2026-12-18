@@ -124,7 +124,7 @@ export function RaftConsole() {
       {view === "live" && (
         <>
           <div className={sharded ? "database-workspace" : undefined}>
-          {sharded && <DatabaseTable groups={groups} exchange={exchange} onEdit={loadRow} />}
+          {sharded && <DatabaseTable groups={groups} onEdit={loadRow} />}
           <div>
           {sharded ? (
             <div className="db-title">

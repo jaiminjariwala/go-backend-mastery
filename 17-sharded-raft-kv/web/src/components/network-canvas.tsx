@@ -560,7 +560,7 @@ export function NetworkCanvas({
                         : undefined
                     }
                     traceId={sameShard ? exchange?.ID : undefined}
-                  tracedKey={sameShard ? exchange?.Key : undefined}
+                    tracedKey={sameShard ? exchange?.Key : undefined}
                     values={
                       replayHere
                         ? (playback.elapsed < playback.applyAt
