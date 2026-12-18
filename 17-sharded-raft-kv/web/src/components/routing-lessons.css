@@ -21,21 +21,21 @@
 .lesson-summary {
   display: grid;
   margin-top: 2px;
+  color: var(--secondary);
   font-size: 17px;
   line-height: 1.5;
-  font-weight: 490;
+  font-weight: 400;
   letter-spacing: -.02em;
   text-wrap: pretty;
 }
 .lesson-summary > span { grid-area: 1 / 1; }
 .lesson-summary > [aria-hidden=true] { visibility: hidden; }
-.lesson-summary strong { font-weight: 650; }
+.lesson-summary strong { font-weight: inherit; }
 .lesson-summary small {
   display: block;
-  margin-top: 4px;
-  color: var(--secondary);
+  margin-top: 1px;
   font-size: 16px;
-  font-weight: 400;
+  font-weight: inherit;
   letter-spacing: normal;
 }
 .lesson-controls { flex: none; font-size: 13px; color: var(--secondary); }
