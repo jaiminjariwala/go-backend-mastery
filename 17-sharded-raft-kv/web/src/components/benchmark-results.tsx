@@ -125,11 +125,21 @@ function Comparison({ cases }: { cases: Result[] }) {
   }
 
   const value = values[index];
+  const higherIsBetter = metric === "Throughput";
   const unit = { Throughput: "writes/s", Latency: "ms", Recovery: "s", Errors: `of ${num(current.Attempts)} requests` }[metric];
   return (
     <div className="bench-chart">
       <div className="bench-heading">
-        <h3 key={metric}>{metrics[metric]}</h3>
+        <div className="bench-metric">
+          <h3 key={metric}>{metrics[metric]}</h3>
+          <span className="bench-direction">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" transform={higherIsBetter ? undefined : "rotate(180 8 8)"}
+                stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {higherIsBetter ? "Higher is better" : "Lower is better"}
+          </span>
+        </div>
         <div className="project-tabs" role="group" aria-label="Compare by">
           <PillButtons items={metricButtons} value={metric} onSelect={chooseMetric} />
         </div>
@@ -150,9 +160,19 @@ function Comparison({ cases }: { cases: Result[] }) {
                   aria-label={`${scenario(c)}, ${shards(c.Shards)}, ${label}`}>
                   <span className="bench-column" aria-hidden="true" style={{height: `${(v ?? 0) * 100 / limit}%`}}>
                     <span className="bench-fill" />
-                    <b key={metric} data-missing={v == null}>{metric === "Errors" ? num(c.Errors) : label}</b>
+                    <b key={metric} data-missing={v == null} data-empty={v == null || v === 0}>
+                      {metric === "Errors" ? num(c.Errors) : label}
+                    </b>
                   </span>
                   <span className="bench-name">{scenario(c)}<small>{shards(c.Shards)}</small></span>
+                  {i === index && (
+                    <span className="bench-selected" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                        <path d="m2 6 2.5 2.5L10 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      Selected
+                    </span>
+                  )}
                 </button>
               );
             })}
