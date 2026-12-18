@@ -1,5 +1,5 @@
 .failure-lab {
-  margin-top: 28px;
+  margin-top: 36px;
   font-variant-numeric: tabular-nums;
   --rule: #e5e8ee;
   --muted: #606979;
@@ -32,8 +32,7 @@
 .test-controls:not(:has([aria-invalid=true])) .number-field:nth-child(2):is(:hover,:focus-within) ~ #seed-help { visibility: visible; }
 
 .test-result {
-  margin-top: 24px;
-  padding-bottom: 10px;
+  margin-top: 20px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -57,12 +56,19 @@
 .failure-stage { margin-top: 26px; }
 .replay-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(274px, 27vw, 310px);
-  column-gap: 28px;
-  row-gap: 24px;
-  margin-block: 24px 12px;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 292px);
+  column-gap: clamp(24px, 3.5vw, 44px);
+  row-gap: 32px;
+  margin-block: 36px 16px;
 }
-.replay-stage { display: flex; flex-direction: column; }
+.replay-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 22px 22px 20px;
+  border-radius: 24px;
+  background: #f7f8fa;
+}
 .replay-scene {
   position: relative;
   isolation: isolate;
@@ -76,17 +82,17 @@
   inset: 0;
   z-index: -1;
   background: radial-gradient(circle, #d6dbe3 .8px, transparent 1px) center / 18px 18px;
-  mask-image: linear-gradient(transparent 25%, black 45%, black 75%, transparent);
+  mask-image: linear-gradient(transparent 25%, black 48%, black 68%, transparent);
 }
 .replay-heading {
   text-align: center;
-  padding-top: 4px;
-  min-height: 84px;
+  /* Reserve two lines of explanation so playback stays in place. */
+  min-height: 100px;
   color: var(--muted);
   font-size: 13.5px;
   text-wrap: balance;
 }
-.replay-heading > p { font-size: 12.5px; color: var(--color-brand); font-weight: 520; }
+.replay-heading > p { font-size: 12.5px; font-weight: 520; }
 .replay-heading h3 {
   margin: 5px 0 3px;
   font-size: clamp(19px, 2vw, 23px);
@@ -101,7 +107,7 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 34px auto 18px;
+  margin: 20px auto 24px;
   text-align: center;
   font-size: 12px;
   color: var(--muted);
@@ -222,9 +228,8 @@
 .replay-history {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-left: 22px;
-  border-left: 1px solid var(--rule);
+  justify-content: center;
+  gap: 18px;
   min-width: 0;
 }
 .replay-filter { gap: 8px; }
@@ -721,19 +726,19 @@
 @media (width >= 60rem) and (height < 49rem) {
   .failure-lab { margin-top: 17px; }
   .test-result { margin-block: 12px; padding-block: 8px; }
-  .replay-workspace { margin-top: 12px; }
+  .replay-workspace { margin-top: 20px; row-gap: 20px; }
+  .replay-stage { padding-block: 16px; }
+  .replay-servers { margin-block: 12px 14px; }
 }
 @media (width < 60rem) {
   .test-setup { flex-direction: column; align-items: start; }
-  .replay-workspace { column-gap: 16px; }
-  .replay-history { padding-left: 14px; }
+  .replay-workspace { column-gap: 24px; }
+  .replay-stage { padding-inline: 16px; }
   .replay-rows :is(th, td) { padding-inline: 6px; }
-  .replay-heading { min-height: 95px; }
-  .replay-scene { padding-bottom: 4px; }
 }
 @media (width < 54rem) {
-  .replay-workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .replay-history { border: none; padding: 0; order: 1; }
+  .replay-workspace { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 28px; }
+  .replay-history { order: 1; }
   .queue-window { height: calc(3 * var(--step-height)); }
   .replay-filter button { flex: none; padding-inline: 16px; }
   .replay-filter { justify-content: center; }
@@ -752,7 +757,8 @@
 
   .recorded-rows { gap: 5px; }
   .recorded-rows h4 { font-size: 13px; }
-  .replay-servers { margin-block: 40px 10px; }
+  .replay-stage { padding: 18px 12px 12px; border-radius: 18px; }
+  .replay-servers { margin-block: 16px 12px; }
   .replay-rack { width: 40px; height: 58px; }
   .replay-server h4 { font-size: 13px; }
   .replay-role, .replay-commit, .replay-offline { font-size: 11px; }
@@ -764,6 +770,11 @@
   .replay-progress input { order: -1; flex-basis: 100%; margin: 0 6px; }
   .replay-progress > span { margin-left: auto; }
   .replay-filter button { font-size: 13px; }
+}
+@media (width < 24rem) {
+  /* Keep the speed control beside five-digit counts in All events. */
+  .replay-progress { column-gap: 0; font-size: 11.5px; }
+  .replay-progress .replay-speed { flex-basis: 52px; margin-left: 6px; }
 }
 @media (width < 23rem) {
   .test-controls { flex-wrap: wrap; }
