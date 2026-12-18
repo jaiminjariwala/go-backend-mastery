@@ -113,7 +113,7 @@ export function RouteWires({client, controller, stacked, target, playback, faile
     ? REQUEST_TRAVEL_SECONDS - (playback.elapsed - playback.applyAt - REPLY_DELAY)
     : playback.elapsed;
   const replicating = playback && !returning && t >= REQUEST_TRAVEL_SECONDS && exchange?.Operation !== "read";
-  const color = returning ? "#5954c6" : routed ? "#265fcd" : "#b0bacb";
+  const color = returning ? "var(--color-reply)" : routed ? "var(--color-request)" : "#b0bacb";
   const atController = returning && playback && replyAtController(playback);
   const httpStatus = exchange?.HTTPStatus === 200 ? "200 OK" : String(exchange?.HTTPStatus ?? "Reply");
   const request = exchange?.Operation === "read" ? "Read" : exchange?.Operation === "delete" ? "Delete" : "Save";

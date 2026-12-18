@@ -231,10 +231,10 @@ export function NetworkCanvas({
           >
             <defs>
               <marker id="route-tip" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
-                <path d="M2 1 L10 6 L2 11" stroke="#2962cd" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                <path d="M2 1 L10 6 L2 11" stroke="var(--color-request)" strokeWidth="1.5" fill="none" strokeLinecap="round" />
               </marker>
               <marker id="reply-tip" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-                <path d="M2 1 L10 6 L2 11" stroke="#5954c6" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                <path d="M2 1 L10 6 L2 11" stroke="var(--color-reply)" strokeWidth="1.5" fill="none" strokeLinecap="round" />
               </marker>
             </defs>
             {boxes.length === 3 &&
@@ -273,7 +273,7 @@ export function NetworkCanvas({
                 key={i}
                 d={path}
                 fill="none"
-                stroke="#2962cd"
+                stroke="var(--color-request)"
                 strokeWidth="1.5"
                 markerEnd="url(#route-tip)"
                 strokeDasharray={i && routeServer !== undefined && !servers[routeServer]?.Up ? "4 5" : undefined}
@@ -317,7 +317,7 @@ export function NetworkCanvas({
                       d={path}
                       pathLength={1}
                       fill="none"
-                      stroke={returning ? "#5954c6" : "#2962cd"}
+                      stroke={returning ? "var(--color-reply)" : "var(--color-request)"}
                       strokeWidth="3"
                       strokeLinecap="round"
                       strokeDasharray="0.06 1"
@@ -333,7 +333,7 @@ export function NetworkCanvas({
                   d={clientPath}
                   pathLength={1}
                   fill="none"
-                  stroke="#2962cd"
+                  stroke="var(--color-request)"
                   strokeWidth="3"
                   strokeLinecap="round"
                   strokeDasharray="0.06 1"
@@ -353,7 +353,7 @@ export function NetworkCanvas({
                     pathLength={1}
                     fill="none"
                     stroke={
-                      exchange.Phase === "returned" ? "#5954c6" : "#c28b72"
+                      exchange.Phase === "returned" ? "var(--color-reply)" : "#c28b72"
                     }
                     strokeWidth="3"
                     strokeLinecap="round"
@@ -381,8 +381,8 @@ export function NetworkCanvas({
                           p.status === "dropped"
                             ? "#c28b72"
                             : m.Kind === "ack" || m.Kind === "ballot"
-                              ? "#5954c6"
-                              : "#2962cd"
+                              ? "var(--color-reply)"
+                              : "var(--color-request)"
                         }
                         strokeWidth="2"
                         strokeDasharray="4 105"
@@ -426,7 +426,7 @@ export function NetworkCanvas({
                     offsetDistance: `${(returning ? 1 - progress : progress) * 100}%`,
                   }}
                 >
-                  <div className="-translate-y-6 whitespace-nowrap rounded-md border border-blue-100 bg-white px-2 py-1 text-ui-11 font-semibold text-brand shadow-sm">
+                  <div className="-translate-y-6 whitespace-nowrap rounded-md border border-gray-200 bg-white px-2 py-1 text-ui-11 font-semibold text-gray-800 shadow-sm">
                     {returning
                       ? leg === 0
                         ? "HTTP response"
@@ -520,7 +520,7 @@ export function NetworkCanvas({
                     Server {n.ID + 1}
                   </h3>
                   <p
-                    className={`whitespace-nowrap text-xs capitalize ${n.Role === "leader" ? "text-brand" : "text-gray-500"}`}
+                    className={`whitespace-nowrap text-xs capitalize ${n.Role === "leader" ? "font-medium text-gray-900" : "text-gray-500"}`}
                   >
                     {n.Role}
                     {n.Up ? ` · term ${n.Term}` : ""}

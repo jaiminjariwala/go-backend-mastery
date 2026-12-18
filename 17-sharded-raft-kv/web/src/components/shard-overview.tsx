@@ -1,5 +1,5 @@
 import type { ClientExchange, Cluster, Receipt } from "@/lib/types";
-
+import { RowDot } from "./replica-rows";
 
 const rowCount = (count: number) => count === 1 ? "1 row" : `${count} rows`;
 
@@ -42,7 +42,7 @@ export function DatabaseTable({ groups, exchange, onEdit }: {
             {rows.map(({key, value, shard}) => (
               <tr key={key} data-match={exchange?.Key === key}>
                 <td><button title={`Load key ${key}`} onClick={() => onEdit(key, value)}>{key}</button></td>
-                <td title={value}>{value || "“”"}</td>
+                <td title={value}><RowDot rowKey={key} />{value || "“”"}</td>
                 <td>Shard {shard + 1}</td>
               </tr>
             ))}

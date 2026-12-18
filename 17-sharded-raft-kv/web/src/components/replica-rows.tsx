@@ -4,6 +4,15 @@ import { hashKey } from "@/lib/shard-owner";
 import { motion, useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+const rowColors = ["#9a83e7", "#5078ed", "#9a83e7", "#56b77a", "#1caaa8"];
+
+export function RowDot({ rowKey }: { rowKey: string }) {
+  return (
+    <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full"
+      style={{ background: rowColors[hashKey(rowKey) % rowColors.length] }} />
+  );
+}
+
 interface Props {
   values: Record<string, string>;
   online?: boolean;
@@ -125,8 +134,8 @@ export function ReplicaRows({
         <table className="w-full table-fixed text-sm">
           <thead className="sticky top-0 z-10 bg-gray-100 text-gray-600">
             <tr>
-              <th className="px-3 py-1.5 font-normal">KEY</th>
-              <th className="px-2 py-1.5 font-normal">VALUE</th>
+              <th className="px-3 py-1.5 font-normal">Key</th>
+              <th className="px-2 py-1.5 font-normal">Value</th>
             </tr>
           </thead>
           <tbody>
@@ -136,16 +145,16 @@ export function ReplicaRows({
                 data-row-key={key}
                 initial={false}
                 animate={{
-                  backgroundColor: changedKeys.has(key) ? "#f5f3ff" : tracedKey === key ? "#edf4ff" : "rgba(237, 244, 255, 0)",
+                  backgroundColor: changedKeys.has(key) ? "#e5e7ea" : tracedKey === key ? "#f1f2f4" : "transparent",
                 }}
                 exit={{ opacity: 0, backgroundColor: "#fee2e2" }}
                 transition={{ duration: reduce ? 0 : 0.6 }}
               >
-                <td className="border-t border-gray-50 px-3 py-1.5">
+                <td className="px-3 py-1.5">
                   <span className="block overflow-x-auto whitespace-nowrap ">
                     {onEdit ? (
                       <button
-                        className="text-brand underline-offset-2 hover:underline"
+                        className="font-medium underline-offset-2 hover:underline"
                         disabled={busy}
                         onClick={() => onEdit(key, value)}
                         title="Load this row into the editor"
@@ -157,7 +166,7 @@ export function ReplicaRows({
                     )}
                   </span>
                 </td>
-                <td className="border-t border-gray-50 px-2 py-1.5">
+                <td className="px-2 py-1.5">
                   <motion.span
                     key={value}
                     initial={false}
@@ -165,19 +174,7 @@ export function ReplicaRows({
                     transition={{ duration: reduce ? 0 : 0.9 }}
                     className="flex items-center gap-2"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="size-3 shrink-0 rounded-full"
-                      style={{
-                        background: [
-                          "#9a83e7",
-                          "#5078ed",
-                          "#9a83e7",
-                          "#56b77a",
-                          "#1caaa8",
-                        ][hashKey(key) % 5],
-                      }}
-                    />
+                    <RowDot rowKey={key} />
                     <ReplicaValue value={value} />
                   </motion.span>
                 </td>

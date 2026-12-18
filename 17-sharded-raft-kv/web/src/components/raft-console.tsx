@@ -299,7 +299,7 @@ export function RaftConsole() {
                 </span>
               </span>
               <button
-                className="text-brand underline underline-offset-4 disabled:opacity-40"
+                className="text-gray-900 underline underline-offset-4 disabled:opacity-40"
                 disabled={busy}
                 onClick={() =>
                   void operate(
@@ -402,7 +402,7 @@ export function RaftConsole() {
                   <label className="flex items-center gap-2 text-xs">
                     <input
                       type="checkbox"
-                      className="accent-brand"
+                      className="accent-gray-800"
                       checked={showHeartbeats}
                       disabled={cluster?.Live}
                       onChange={(e) => setShowHeartbeats(e.target.checked)}
@@ -523,7 +523,7 @@ export function RaftConsole() {
             {!cluster?.Live && (
               <div className="flex justify-center gap-5 text-ui-11 text-gray-400 sm:text-xs">
                 <span>
-                  <span className="mr-1.5 inline-block h-0.5 w-3 align-middle bg-brand" />
+                  <span className="mr-1.5 inline-block h-0.5 w-3 align-middle bg-request" />
                   Request
                 </span>
                 <span>
@@ -581,7 +581,7 @@ export function RaftConsole() {
                           )}
                         </td>
                         <td data-label="Role"
-                          className={`px-3 py-4 capitalize ${n.Role === "leader" ? "text-brand" : "text-gray-500"}`}
+                          className={`px-3 py-4 capitalize ${n.Role === "leader" ? "text-gray-900" : "text-gray-500"}`}
                         >
                           {n.Role}
                         </td>
@@ -616,7 +616,7 @@ export function RaftConsole() {
                         </td>
                         <td className="px-3 py-4 text-right">
                           <button
-                            className="whitespace-nowrap text-ui-13 text-brand underline-offset-4 enabled:hover:underline disabled:text-gray-400"
+                            className="whitespace-nowrap text-ui-13 text-gray-900 underline-offset-4 enabled:hover:underline disabled:text-gray-400"
                             aria-expanded={selected === n.ID && n.Up}
                             disabled={cluster.Live && !n.Up}
                             title={

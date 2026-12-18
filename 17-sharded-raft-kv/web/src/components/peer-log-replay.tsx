@@ -15,19 +15,19 @@ function PeerMessage({ path, progress, ack, label }: {
   if (progress <= 0 || progress >= 1) return null;
   const visibility = Math.min(1, progress * 7, (1 - progress) * 7);
   return (
-    <g role="img" aria-label={label} color={ack ? "#5954c6" : "#265fcd"} opacity={visibility}>
+    <g role="img" aria-label={label} color={ack ? "var(--color-reply)" : "var(--color-request)"} opacity={visibility}>
       <FlowTrace path={path} progress={progress}>
         <rect x="-24" y="-11" width="48" height="22" rx="11"
-          stroke={ack ? "#b6b3eb" : "#a1c2ff"} strokeWidth="1"
-          fill={ack ? "#f3f2ff" : "#f0f6ff"} />
+          stroke={ack ? "var(--color-reply)" : "#b8bec6"} strokeWidth="1"
+          fill={ack ? "color-mix(in srgb, var(--color-reply) 12%, white)" : "#f6f7f8"} />
         <g transform="translate(-13 0)">
           {ack ? (
-            <path d="M-4 0 L-1 3 L4 -3" strokeWidth="1.9" />
+            <path d="M-4 0 L-1 3 L4 -3" stroke="var(--color-reply)" strokeWidth="1.9" />
           ) : (
             <path d="M-4 -6 H1 L5 -2 V6 H-4 Z M1 -6 V-2 H5 M-1.5 1 H2.5 M-1.5 3.5 H1" strokeWidth="1.25" />
           )}
         </g>
-        <text x="6" y="3.6" fill="currentColor" stroke="none" fontSize="10"
+        <text x="6" y="3.6" fill={ack ? "var(--color-reply)" : "currentColor"} stroke="none" fontSize="10"
           fontWeight="700" letterSpacing=".35" textAnchor="middle">{ack ? "ACK" : "LOG"}</text>
       </FlowTrace>
     </g>
