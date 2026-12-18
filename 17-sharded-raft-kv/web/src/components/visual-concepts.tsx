@@ -10,19 +10,19 @@ import { ReplicaArtwork } from "./replica-artwork";
 import "./visual-concepts.css";
 
 const topics = [
-  "Rows",
-  "Replication",
-  "Agreement",
-  "Elections",
-  "Network split",
-  "Snapshots",
-  "Sharding",
-  "Reads & retries",
-  "gRPC",
-  "Kubernetes",
-  "How hashing works",
-  "Why two votes?",
-];
+  ["rows", "Rows"],
+  ["replication", "Replication"],
+  ["sharding", "Sharding"],
+  ["hashing", "How hashing works"],
+  ["agreement", "Agreement"],
+  ["votes", "Why two votes?"],
+  ["elections", "Elections"],
+  ["split", "Network split"],
+  ["reads", "Reads & retries"],
+  ["snapshots", "Snapshots"],
+  ["grpc", "gRPC"],
+  ["kubernetes", "Kubernetes"],
+] as const;
 const names = ["Maya", "Noah", "Ava", "Leo", "Ivy"];
 const colors = ["#9a83e7", "#5078ed", "#9a83e7", "#56b77a", "#1caaa8"];
 type Row = { id: string; name: string; color: string };
@@ -39,11 +39,12 @@ const button = "pill-button primary";
 // These scenes are illustrations, not fabricated observations of live servers.
 // Each action changes only its scene; no database request is sent.
 export function VisualConcepts({ lastKey }: { lastKey?: string }) {
-  const [topic, setTopic] = useState(0);
+  const [topicIndex, setTopicIndex] = useState(0);
+  const [topic, title] = topics[topicIndex];
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState("101");
   const changeTopic = (index: number) => {
-    setTopic(index);
+    setTopicIndex(index);
     setStep(0);
   };
   const next = (maximum: number) => (
@@ -60,12 +61,12 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   let methods: React.ReactNode = null;
   let controls: React.ReactNode = null;
 
-  const routing = topic === 10 || topic === 11;
+  const routing = topic === "hashing" || topic === "votes";
   if (routing) {
-    diagram = topic === 10
-      ? <HashLesson title={topics[topic]} initialKey={lastKey || "Maya"} />
-      : <VotingExample title={topics[topic]} />;
-  } else if (topic === 0) {
+    diagram = topic === "hashing"
+      ? <HashLesson title={title} initialKey={lastKey || "Maya"} />
+      : <VotingExample title={title} />;
+  } else if (topic === "rows") {
     diagram = (
       <div className="mx-auto max-w-lg">
         <h3 className="mb-3">Users</h3>
@@ -77,7 +78,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
       </div>
     );
     caption = "A key is a name tag. A value is what we save.";
-  } else if (topic === 1) {
+  } else if (topic === "replication") {
     diagram = (
       <Columns>
         {[0, 1, 2].map((id) => (
@@ -98,7 +99,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         {step ? "Restore Maya" : "Change Maya to Maya Chen"}
       </button>
     );
-  } else if (topic === 2) {
+  } else if (topic === "agreement") {
     diagram = (
       <>
         <div className="mb-7 flex flex-wrap items-center justify-center gap-4">
@@ -139,8 +140,8 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         ? "The third copy has caught up too."
         : "The leader replies after agreement and after applying the change to its rows.";
     controls = next(3);
-  } else if (topic === 3 || topic === 4) {
-    const split = topic === 4;
+  } else if (topic === "elections" || topic === "split") {
+    const split = topic === "split";
     const separated = split && step > 0 && step < 3;
     diagram = (
       <div className="relative mx-auto max-w-[816px]">
@@ -248,7 +249,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         )}
       </>
     );
-  } else if (topic === 5) {
+  } else if (topic === "snapshots") {
     const compacted = step === 1;
     caption = "A snapshot saves rows and completed request IDs. Select a log entry to see the table at that step.";
     controls = (
@@ -260,7 +261,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     detail = compacted
       ? <>Load the <strong>snapshot</strong> and replay <strong>2 entries</strong> to recover the same five rows.</>
       : <>Starting from an empty table, the server replays <strong>14 entries</strong> to rebuild five rows.</>;
-  } else if (topic === 6) {
+  } else if (topic === "sharding") {
     const owner = shardOwner(selected, 2);
     caption = "Select a row to find its shard. All three servers in that shard store a copy.";
     diagram = (
@@ -287,7 +288,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     );
     detail = <>The FNV-1a hash of ID {selected} leaves a remainder of <strong>{owner}</strong> when divided by 2.
       {" "}The row goes to <strong>Shard {owner + 1}</strong>.</>;
-  } else if (topic === 7) {
+  } else if (topic === "reads") {
     caption = [
       "Server 3 still has an old value for row 101.",
       "The leader checks with a majority before returning the latest value.",
@@ -327,7 +328,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
       "Row 101 identifies the student. Request 42 identifies this particular save.",
       "Reusing request 42 prevents a second write. A new request ID starts a new operation.",
     ][step];
-  } else if (topic === 8) {
+  } else if (topic === "grpc") {
     caption = "gRPC carries messages between processes. Raft decides when a write is committed.";
     diagram = (
       <div className="grpc-route">
@@ -368,7 +369,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         </div>
       </dl>
     );
-  } else {
+  } else if (topic === "kubernetes") {
     caption = [
       "Each Pod runs one server and keeps its data on a persistent volume.",
       "The first Pod stops. Its persistent volume keeps the rows on disk.",
@@ -410,31 +411,31 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         aria-label="Concepts"
       >
         <div className="grid w-full max-w-sm grid-cols-[38px_minmax(0,1fr)_38px] gap-2 sm:hidden">
-          <button type="button" aria-label="Previous concept" disabled={topic === 0}
+          <button type="button" aria-label="Previous concept" disabled={topicIndex === 0}
             className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
-            onClick={() => changeTopic(topic - 1)}>
+            onClick={() => changeTopic(topicIndex - 1)}>
             <span className="rotate-90"><Chevron /></span>
           </button>
           <label className="relative">
-            <select aria-label="Choose a concept" value={topic}
+            <select aria-label="Choose a concept" value={topicIndex}
               onChange={e => changeTopic(Number(e.target.value))}
               className="h-[38px] w-full appearance-none rounded-full bg-brand pr-8 pl-4 text-sm text-white">
-              {topics.map((name, i) => <option key={name} value={i}>{i + 1}. {name}</option>)}
+              {topics.map(([id, name], i) => <option key={id} value={i}>{i + 1}. {name}</option>)}
             </select>
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-white"><Chevron /></span>
           </label>
-          <button type="button" aria-label="Next concept" disabled={topic === topics.length - 1}
+          <button type="button" aria-label="Next concept" disabled={topicIndex === topics.length - 1}
             className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
-            onClick={() => changeTopic(topic + 1)}>
+            onClick={() => changeTopic(topicIndex + 1)}>
             <span className="-rotate-90"><Chevron /></span>
           </button>
         </div>
-        {topics.map((name, i) => (
+        {topics.map(([id, name], i) => (
           <button
-            key={name}
+            key={id}
             onClick={() => changeTopic(i)}
-            aria-current={topic === i ? "page" : undefined}
-            className={`hidden rounded-full border px-4 py-2 text-sm sm:inline-block ${topic === i ? "border-brand bg-brand text-white" : "border-gray-200 bg-white text-gray-500"}`}
+            aria-current={topicIndex === i ? "page" : undefined}
+            className={`hidden rounded-full border px-4 py-2 text-sm sm:inline-block ${topicIndex === i ? "border-brand bg-brand text-white" : "border-gray-200 bg-white text-gray-500"}`}
           >
             {i + 1}. {name}
           </button>
@@ -445,7 +446,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
           <>
             <header className="lesson-header">
               <div>
-                <h2>{topics[topic]}</h2>
+                <h2>{title}</h2>
                 <p role="status">{caption}</p>
               </div>
               {controls && <div className="lesson-controls flex-wrap">{controls}</div>}
