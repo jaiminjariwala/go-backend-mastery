@@ -351,24 +351,18 @@ export function RaftConsole() {
 
             <div className="cluster-toolbar">
             <div className="cluster-controls flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2 text-ui-13 text-gray-500">
-              <p>
-                <strong className="mr-3 font-medium text-gray-900">Shard {(cluster?.ShardID ?? selectedShard) + 1}</strong>
-                {sharded && needsRecovery
-                  ? <span className="text-amber-800">{connectedCount < 2 ? "No majority" : "Electing a leader…"}</span>
-                  : leaders.length > 1
-                  ? `${leaders.length} servers report leadership · Server ${leader.ID + 1} has the highest term`
-                  : leader
-                    ? `Leader · Server ${leader.ID + 1}`
-                    : "Waiting for a leader"}
-                {!cluster?.Live && (
-                  <>
-                    <span className="mx-2 text-gray-300">·</span>
-                    <span className="tabular-nums">
-                      Tick {cluster?.Tick || 0}
-                    </span>
-                  </>
-                )}
-              </p>
+              {sharded && needsRecovery ? (
+                <span className="text-amber-800">
+                  {connectedCount < 2 ? "No majority" : "Electing a leader…"}
+                </span>
+              ) : leaders.length > 1 && (
+                <p>
+                  {leaders.length} servers report leadership · Server {leader.ID + 1} has the highest term
+                </p>
+              )}
+              {cluster && !cluster.Live && (
+                <span className="tabular-nums">Tick {cluster.Tick || 0}</span>
+              )}
               {sharded && needsRecovery && cluster?.Deployment !== "kubernetes" && (
                 <button className="replay-action" disabled={busy}
                   title="Restart stopped servers and reconnect this shard"

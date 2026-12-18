@@ -347,6 +347,7 @@ select {
   .cluster-toolbar .network-tools > summary { position: absolute; right: 0; top: 0; }
 }
 @media (width < 58rem) {
+  .cluster-controls:empty { display: none; }
   .network-options { grid-template-columns: 1fr; padding: 0 15px; }
   .network-control {
     padding: 12px 0;
