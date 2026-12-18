@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { DisclosureSummary } from "./disclosure-summary";
+import { PlaybackIcon } from "./playback-icon";
 import { ReplicaArtwork } from "./replica-artwork";
 import { PillButtons } from "./pill-buttons";
 import { ReplaySpeed } from "./replay-speed";
@@ -272,6 +273,8 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
   }, [start, through, current.Tick, end]);
   useEffect(() => { setHover(null); }, [events, shard, start, through]);
   const x = (tick: number) => (tick - start) / span * 100;
+  // Clip the bars to the visible ticks so both ends retain their outline.
+  const inPlot = (tick: number) => Math.max(0, Math.min(100, x(tick)));
   const visible = useMemo(() => indexes.filter(i =>
     events[i].Tick >= start && events[i].Tick <= through
   ), [events, indexes, start, through]);
@@ -314,7 +317,7 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
       else return null;
     }
     return (
-      <b style={{ left: `${(at - part.from) / duration * 100}%` }}>
+      <b style={{ left: `${(at - left) / (right - left) * 100}%` }}>
         {descriptions[part.status]}
         {withTime && ` · ${duration} ${duration === 1 ? "tick" : "ticks"}`}
       </b>
@@ -396,12 +399,12 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
               <div className="history-strips" data-dense={span > nearbyTicks} aria-hidden="true">
                 {servers.map(server => (
                   <div className="history-row" key={`${shard}-${server.ID}`}>
-                    <div className="history-window"
-                      style={{ left: `${x(0)}%`, width: `${end / span * 100}%` }}>
+                    <div className="history-window">
                       {tracks.get(server.ID)?.map(part => (
                         <span key={part.from} data-status={part.status}
+                          data-gap={part.from > start && span <= nearbyTicks}
                           data-preview={part === interval && server.ID === hover?.id}
-                          style={{ left: `${part.from / end * 100}%`, width: `${(part.to - part.from) / end * 100}%` }}>
+                          style={{ left: `${inPlot(part.from)}%`, right: `${100 - inPlot(part.to)}%` }}>
                           {intervalLabel(part)}
                         </span>
                       ))}
@@ -627,26 +630,9 @@ function PeerReplayLinks({
 }
 
 // Short action labels leave the shard, endpoints and time aligned across rows.
-const eventIcons: Record<string, string> = {
-  leader: "m2 5 4.5 4L10 3l3.5 6L18 5l-2 9H4ZM5 17h10",
-  crash: "M10 2v7M5.5 4.9a7 7 0 1 0 9 0",
-  restart: "M3 4v5h5M3.2 9a7 7 0 1 1 1.7 6.1",
-  partition: "M2 2l16 16M6.5 7A11 11 0 0 0 2 9.5M5 12.5a7.4 7.4 0 0 1 5.4-2M8.3 15.5a2.4 2.4 0 0 1 3.4 0M10.1 6.3A11.5 11.5 0 0 1 18 9.5",
-  heal: "M2 7a12 12 0 0 1 16 0M5 10.5a7.5 7.5 0 0 1 10 0M8 14a3 3 0 0 1 4 0M10 17h.01",
-  delay: "M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM10 5.5V10l3 2",
-  snapshot: "m2 6 8-4 8 4-8 4Zm0 4 8 4 8-4M2 14l8 4 8-4",
-  drain: "M3 10.5 8 15l9-10",
-  deliver: "M2.5 10h15m-6-6 6 6-6 6",
-  response: "M3 9h8a5 5 0 0 1 5 5v2M8 4 3 9l5 5",
-  drop: "M2 10h3m10 0h3M7.5 7.5l5 5m0-5-5 5",
-};
-
 function EventRow({ event }: { event: TimelineEvent }) {
   const { Kind, Shard, Tick, From, To, Detail, restarted } = event;
   const action = restarted !== undefined ? "restart" : Kind;
-  const reply = Kind === "deliver" && (Detail === "ack" || Detail === "ballot");
-  const icon = reply ? "response" : Kind === "invoke" ? "deliver"
-    : Kind.startsWith("reply-loss") ? "drop" : action;
   const server = restarted ?? From;
   let label = titles[Kind] || Kind;
   let detail = `Shard ${Shard + 1}`;
@@ -666,17 +652,11 @@ function EventRow({ event }: { event: TimelineEvent }) {
 
   return (
     <>
-      <span className="event-icon" data-kind={icon} aria-hidden="true">
-        <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor"
-          strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
-          <path d={eventIcons[icon] || eventIcons.delay} />
-        </svg>
-      </span>
+      <span className="event-tick">Tick {Tick.toLocaleString()}</span>
       <span className="event-copy">
         <strong>{label}</strong>
         <small>{detail}</small>
       </span>
-      <span className="event-tick">Tick {Tick.toLocaleString()}</span>
     </>
   );
 }
@@ -767,21 +747,6 @@ function ReplayQueue({ events, selected, onSeek }: {
         </div>
       )}
     </div>
-  );
-}
-
-function PlaybackIcon({ action }: { action: "Play" | "Pause" | "Replay" | "Previous" | "Next" }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      {action === "Play" && <path d="M6 4.4a1 1 0 0 1 1.5-.87l9.2 5.6a1 1 0 0 1 0 1.74l-9.2 5.6A1 1 0 0 1 6 15.6z" />}
-      {action === "Pause" && <path d="M5 4h3.5v12H5zm6.5 0H15v12h-3.5z" />}
-      {action === "Replay" && <path d="M3 3v5h5M3 8a7 7 0 1 1 .5 5" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
-      {(action === "Previous" || action === "Next") && (
-        <path d="M5 4.5v11M15 4.5 7.5 10l7.5 5.5" fill="none" stroke="currentColor"
-          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-          transform={action === "Next" ? "rotate(180 10 10)" : undefined} />
-      )}
-    </svg>
   );
 }
 

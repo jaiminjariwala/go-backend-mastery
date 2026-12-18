@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { HashLesson, VotingExample } from "./routing-lessons";
+import { useEffect, useState } from "react";
+import { shardOwner } from "@/lib/shard-owner";
+import { HashLesson, ShardFork, VotingExample } from "./routing-lessons";
+import { Chevron } from "./chevron";
+import { LedgerPaper } from "./ledger-paper";
+import { PlaybackIcon } from "./playback-icon";
 import { ReplicaArtwork } from "./replica-artwork";
+import "./visual-concepts.css";
 
 const topics = [
   "Rows",
@@ -29,8 +34,7 @@ const original: Row[] = names.map((name, i) => ({
 const updated = original.map((row, i) =>
   i === 0 ? { ...row, name: "Maya Chen" } : row,
 );
-const button =
-  "rounded-full bg-brand px-4 py-2 text-ui-13 font-medium text-white disabled:opacity-40";
+const button = "pill-button primary";
 
 // These scenes are illustrations, not fabricated observations of live servers.
 // Each action changes only its scene; no database request is sent.
@@ -43,27 +47,28 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     setStep(0);
   };
   const next = (maximum: number) => (
-    <button
-      className={button}
-      onClick={() => setStep((n) => (n + 1) % (maximum + 1))}
-    >
-      {step === maximum ? "Replay" : "Next step →"}
-    </button>
+    <>
+      <span>Step {step + 1} of {maximum + 1}</span>
+      <button className={button} onClick={() => setStep(n => (n + 1) % (maximum + 1))}>
+        {step === maximum ? "Replay" : "Next step →"}
+      </button>
+    </>
   );
   let diagram: React.ReactNode;
   let caption = "";
-  let detail = "";
+  let detail: React.ReactNode = null;
+  let methods: React.ReactNode = null;
   let controls: React.ReactNode = null;
 
-  if (topic === 10 || topic === 11) {
-    caption = topic === 10 ? "Only the key determines the shard. Try a different name." : "A majority prevents two halves from confirming conflicting changes.";
-    detail = topic === 11 ? "This example leaves your live servers running." : "";
-    diagram = <div className="route-lessons">
-      {topic === 10 ? <HashLesson initialKey={lastKey || "Maya"} /> : <VotingExample />}
-    </div>;
+  const routing = topic === 10 || topic === 11;
+  if (routing) {
+    diagram = topic === 10
+      ? <HashLesson title={topics[topic]} initialKey={lastKey || "Maya"} />
+      : <VotingExample title={topics[topic]} />;
   } else if (topic === 0) {
     diagram = (
       <div className="mx-auto max-w-lg">
+        <h3 className="mb-3">Users</h3>
         <Table rows={original} highlight="101" />
         <div className="mt-5 flex justify-center gap-3">
           <Tag>Key: 101</Tag>
@@ -138,7 +143,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     const split = topic === 4;
     const separated = split && step > 0 && step < 3;
     diagram = (
-      <div className="relative">
+      <div className="relative mx-auto max-w-[816px]">
         {separated && (
           <>
             <svg
@@ -157,7 +162,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
                 strokeLinecap="round"
               />
             </svg>
-            <div className="pointer-events-none absolute left-[calc(66.6667%+4px)] top-16 z-10 hidden -translate-x-1/2 text-center text-sm font-medium leading-tight text-brand md:block">
+            <div className="pointer-events-none absolute left-[calc(66.6667%+4px)] top-4 hidden -translate-x-1/2 text-center text-xs font-medium leading-tight text-brand md:block">
               <span>
                 Still
                 <br />
@@ -165,7 +170,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
               </span>
               <svg
                 viewBox="0 0 176 18"
-                className="mt-1 h-5 w-32 lg:w-44"
+                className="mt-1 h-4 w-28 lg:w-36"
                 aria-hidden="true"
               >
                 <path d="M7 9H169" stroke="currentColor" strokeWidth="4" />
@@ -178,9 +183,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
             </p>
           </>
         )}
-        <div
-          className="grid gap-6 md:grid-cols-3"
-        >
+        <Columns>
           {[0, 1, 2].map((id) => (
             <div key={id}>
               <Server
@@ -207,7 +210,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
               />
             </div>
           ))}
-        </div>
+        </Columns>
       </div>
     );
     caption =
@@ -246,207 +249,159 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
       </>
     );
   } else if (topic === 5) {
-    diagram = (
-      <div className="mx-auto grid max-w-3xl items-center gap-5 md:grid-cols-[1fr_auto_1fr]">
-        <LogPages compacted={step > 0} />
-        <div className="rotate-90 justify-self-center md:rotate-0"><Arrow /></div>
-        <div>
-          <Table rows={updated} highlight="101" />
-          <p className="mx-auto mt-3 max-w-xs text-center text-sm text-brand">
-            {step
-              ? "Snapshot through 12 · entries 13 and 14 retained"
-              : "Current rows"}
-          </p>
-        </div>
-      </div>
-    );
-    caption = "Keep the result. Remove the covered log pages.";
-    detail =
-      "The snapshot also keeps completed request IDs. Newer log entries stay.";
+    const compacted = step === 1;
+    caption = "A snapshot saves rows and completed request IDs. Select a log entry to see the table at that step.";
     controls = (
-      <button className={button} onClick={() => setStep((n) => (n ? 0 : 1))}>
-        {step ? "Show full log" : "Take snapshot through 12"}
+      <button className={button} onClick={() => setStep(compacted ? 0 : 1)}>
+        {compacted ? "Show full log" : "Take snapshot through 12"}
       </button>
     );
+    diagram = <SnapshotExample key={step} compacted={compacted} />;
+    detail = compacted
+      ? <>Load the <strong>snapshot</strong> and replay <strong>2 entries</strong> to recover the same five rows.</>
+      : <>Starting from an empty table, the server replays <strong>14 entries</strong> to rebuild five rows.</>;
   } else if (topic === 6) {
-    const owner = shard(selected);
+    const owner = shardOwner(selected, 2);
+    caption = "Select a row to find its shard. All three servers in that shard store a copy.";
     diagram = (
-      <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto_1fr]">
-        <Table rows={original} highlight={selected} onSelect={setSelected} />
-        <Arrow />
-        <div className="space-y-5">
-          {[0, 1].map((group) => (
-            <div
-              key={group}
-              className={`rounded-3xl border-4 bg-white p-5 ${owner === group ? "border-brand" : "border-gray-200"}`}
-            >
-              <h3
-                className={`mb-4 text-center text-2xl font-semibold ${group === 0 ? "text-brand" : "text-emerald-600"}`}
-              >
-                Shard {group + 1}
-              </h3>
-              <Table
-                rows={original.filter((row) => shard(row.id) === group)}
-                highlight={selected}
-              />
-              <div className="mt-4 flex justify-center gap-3">
-                {[0, 1, 2].map((id) => (
-                  <div key={id} className="h-16 w-16">
-                    <ReplicaArtwork compact />
-                  </div>
-                ))}
-              </div>
-              <p className="mt-2 text-center text-sm text-gray-500">
-                Group {group + 1} · three copies of these rows
-              </p>
-            </div>
-          ))}
+      <div className="shard-example">
+        <div>
+          <h3>All rows</h3>
+          <Table rows={original} highlight={selected} onSelect={setSelected} />
         </div>
+        <ShardFork route={owner} label={`Hash ID ${selected}`}>
+          {group => (
+            <div className="shard-copies">
+              <div>
+                <h3>Shard {group + 1}</h3>
+                <div className="shard-racks" aria-hidden="true">
+                  {[0, 1, 2].map(id => <ReplicaArtwork key={id} compact />)}
+                </div>
+              </div>
+              <Table rows={original.filter(row => shardOwner(row.id, 2) === group)}
+                highlight={selected} label={`Shard ${group + 1} rows`} />
+            </div>
+          )}
+        </ShardFork>
       </div>
     );
-    caption = "Each key has one home group.";
-    detail = `Selected key ${selected}: FNV-1a hash % 2 = ${owner}. It belongs to shard ${owner + 1}. Click a row to follow its route.`;
+    detail = <>The FNV-1a hash of ID {selected} leaves a remainder of <strong>{owner}</strong> when divided by 2.
+      {" "}The row goes to <strong>Shard {owner + 1}</strong>.</>;
   } else if (topic === 7) {
-    if (step === 0)
-      diagram = (
-        <Columns>
-          {[0, 1, 2].map((id) => (
-            <Server
-              key={id}
-              id={id}
-              rows={id === 2 ? original : updated}
-              highlight="101"
-              staleKey={id === 2 ? "101" : undefined}
-              role={id === 0 ? "Leader" : "Follower"}
-              note={id === 2 ? "Behind the other copies" : "Current: Maya Chen"}
-            />
-          ))}
-        </Columns>
-      );
-    else
-      diagram = (
-        <div className="grid items-center gap-8 md:grid-cols-[1fr_auto_1fr]">
-          <Panel title="What the client sees">
-            <img
-              src="/client-computer.png"
-              alt="Client"
-              className="mx-auto h-36 object-contain"
-            />
-            <div className="mt-6 text-center text-xl">
-              {step === 1
-                ? "Read 101?"
-                : step === 2
-                  ? "Save 101 Maya Chen · ID 42"
-                  : "Retry Save 101 Maya Chen · ID 42"}
-            </div>
-            <p className="mt-5 text-center text-2xl text-brand">
-              {step === 2
-                ? "? No reply"
-                : step === 3
-                  ? "✓ Same saved answer"
-                  : "Maya Chen"}
-            </p>
-          </Panel>
-          <Arrow />
-          <Panel title="What the server knows">
-            <Table rows={updated} highlight="101" />
-            <p className="mt-6 text-center text-lg text-emerald-700">
-              {step === 1
-                ? "Leader checked with the group"
-                : "✓ ID 42 already saved"}
-            </p>
-          </Panel>
-        </div>
-      );
     caption = [
-      "Server 3 is behind. Do not trust its old value.",
-      "The leader checks first, then returns a fresh value.",
-      "No reply means unknown. The save may have worked.",
-      "Same ID again. No second execution. Same answer.",
+      "Server 3 still has an old value for row 101.",
+      "The leader checks with a majority before returning the latest value.",
+      "The server saved the change, but the reply never reached the browser.",
+      "The browser retries with the same request ID. The server returns the saved result.",
     ][step];
-    detail =
-      step >= 2
-        ? "42 is a ticket for this request, not the row key. A new ticket means a new operation; another save to key 101 still updates the same row."
-        : "The displayed tables are samples. A verified read checks with the group.";
     controls = next(3);
-  } else if (topic === 8) {
-    diagram = (
-      <>
-        <div className="grid items-center gap-5 lg:grid-cols-[1fr_auto_1fr_auto_1fr]">
-          <Panel title="Browser">
-            <img
-              src="/client-computer.png"
-              alt="Client browser"
-              className="mx-auto h-40 object-contain"
-            />
-          </Panel>
-          <Arrow label="HTTP" />
-          <Panel title="Controller">
-            <p className="py-12 text-center text-xl text-gray-500">
-              Routes your request
-            </p>
-          </Panel>
-          <Arrow label="gRPC" />
-          <div>
-            <div className="mx-auto h-40 w-40">
-              <ReplicaArtwork />
-            </div>
-            <p className="mt-3 text-center text-xl">Raft servers</p>
-          </div>
-        </div>
-        <div className="mt-8 grid gap-5 sm:grid-cols-2">
-          <Panel title="Execute">
-            <p className="text-center text-xl">Your work: Save, Read, Delete</p>
-          </Panel>
-          <Panel title="Deliver">
-            <p className="text-center text-xl">
-              Server messages: votes, logs, snapshots
-            </p>
-          </Panel>
-        </div>
-      </>
+    diagram = step === 0 ? (
+      <Columns>
+        {[0, 1, 2].map(id => (
+          <Server key={id} id={id} rows={id === 2 ? original : updated} highlight="101"
+            staleKey={id === 2 ? "101" : undefined} role={id === 0 ? "Leader" : "Follower"}
+            note={id === 2 ? "Out of date" : "Up to date"} />
+        ))}
+      </Columns>
+    ) : (
+      <div className="concept-pair">
+        <figure>
+          <img className="concept-device" src="/client-computer.png" alt="" />
+          <figcaption>Browser</figcaption>
+          <p>{step === 1 ? "Read row 101" : "Save Maya Chen to row 101"}</p>
+          <p className="concept-result" data-warning={step === 2}>
+            {step === 1 ? "Received Maya Chen" : step === 2 ? "No reply" : "Received saved result"}
+          </p>
+        </figure>
+        <Arrow label={step === 1 ? "Read" : step === 2 ? "Request 42" : "Retry 42"} />
+        <figure>
+          <Table rows={updated} highlight="101" />
+          <figcaption>Leader</figcaption>
+          <p>{step === 1 ? "Read verified" : "Request 42 already saved"}</p>
+        </figure>
+      </div>
     );
-    caption = "gRPC carries messages. Raft decides agreement.";
+    detail = [
+      "Reading directly from a lagging follower could return Maya instead of Maya Chen.",
+      "A verified read returns Maya Chen, even while Server 3 is catching up.",
+      "Row 101 identifies the student. Request 42 identifies this particular save.",
+      "Reusing request 42 prevents a second write. A new request ID starts a new operation.",
+    ][step];
+  } else if (topic === 8) {
+    caption = "gRPC carries messages between processes. Raft decides when a write is committed.";
+    diagram = (
+      <div className="grpc-route">
+        <figure>
+          <img className="concept-device" src="/client-computer.png" alt="" />
+          <figcaption>Browser</figcaption>
+          <p>Send a write</p>
+        </figure>
+        <Arrow label="HTTP" />
+        <figure>
+          <img className="concept-device" src="/route-controller.webp" alt="" />
+          <figcaption>Go controller</figcaption>
+          <p>Find the shard</p>
+        </figure>
+        <Arrow label="gRPC" method="Execute" />
+        <figure>
+          <div className="concept-device"><ReplicaArtwork /></div>
+          <figcaption>Leader</figcaption>
+          <p>Record the write</p>
+        </figure>
+        <Arrow label="gRPC" method="Deliver" />
+        <figure>
+          <div className="concept-device"><ReplicaArtwork /></div>
+          <figcaption>Follower</figcaption>
+          <p>Store a copy</p>
+        </figure>
+      </div>
+    );
+    methods = (
+      <dl className="grpc-methods">
+        <div>
+          <dt>Execute</dt>
+          <dd>The controller asks the shard’s leader to save, read or delete a row.</dd>
+        </div>
+        <div>
+          <dt>Deliver</dt>
+          <dd>Raft servers exchange votes, log entries and snapshots. A receipt confirms delivery only.</dd>
+        </div>
+      </dl>
+    );
   } else {
+    caption = [
+      "Each Pod runs one server and keeps its data on a persistent volume.",
+      "The first Pod stops. Its persistent volume keeps the rows on disk.",
+      "A replacement Pod uses the same name and reconnects to the same volume.",
+    ][step];
+    controls = next(2);
     diagram = (
       <>
         <Columns>
-          {[0, 1, 2].map((id) => (
-            <Panel key={id} title={`Pod shard-1-${id}`}>
-              <div
-                className={`mx-auto h-40 w-40 transition-opacity ${step === 1 && id === 0 ? "opacity-20" : ""}`}
-              >
-                <ReplicaArtwork />
+          {[0, 1, 2].map(id => {
+            const stopped = id === 0 && step === 1;
+            const replaced = id === 0 && step === 2;
+            return (
+              <div key={id} className="concept-pod">
+                <div className="concept-device" data-offline={stopped}><ReplicaArtwork /></div>
+                <div>
+                  <h3>Pod shard-1-{id}</h3>
+                  <p data-warning={stopped} className={replaced ? "text-brand" : ""}>
+                    {stopped ? "Stopped" : replaced ? "Replacement running" : "Running"}
+                  </p>
+                </div>
+                <div className="pod-volume" data-active={id === 0 && step > 0}>PVC data-shard-1-{id}</div>
               </div>
-              <p className="mt-5 text-center text-xl">
-                {id === 0 && step === 1
-                  ? "Old process stopped"
-                  : id === 0 && step === 2
-                    ? "New process · same name"
-                    : "Running server"}
-              </p>
-              <div className="mt-6 rounded-xl bg-gray-100 px-4 py-2 text-center text-lg">
-                PVC data-shard-1-{id}
-                <br />
-                <span className="text-sm text-gray-500">Saved disk stays</span>
-              </div>
-            </Panel>
-          ))}
+            );
+          })}
         </Columns>
-        <div className="mx-auto mt-7 max-w-md">
+        <div className="pod-rows">
+          <h3>Rows on disk</h3>
           <Table rows={original} />
         </div>
       </>
     );
-    caption =
-      step === 0
-        ? "A Pod runs a server. Its saved disk stays."
-        : step === 1
-          ? "Old Pod stops. Its stored rows remain."
-          : "New Pod. Same name. Same saved disk.";
-    detail =
-      "Kubernetes replaces the process. Raft still picks the leader and checks for a majority.";
-    controls = next(2);
+    detail = "Kubernetes replaces the Pod. Raft still elects the leader and checks for a majority.";
   }
   return (
     <section className="mt-7" aria-label="Visual database concepts">
@@ -454,76 +409,75 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         className="mx-auto mb-6 flex max-w-[850px] flex-wrap justify-center gap-2"
         aria-label="Concepts"
       >
+        <div className="grid w-full max-w-sm grid-cols-[38px_minmax(0,1fr)_38px] gap-2 sm:hidden">
+          <button type="button" aria-label="Previous concept" disabled={topic === 0}
+            className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
+            onClick={() => changeTopic(topic - 1)}>
+            <span className="rotate-90"><Chevron /></span>
+          </button>
+          <label className="relative">
+            <select aria-label="Choose a concept" value={topic}
+              onChange={e => changeTopic(Number(e.target.value))}
+              className="h-[38px] w-full appearance-none rounded-full bg-brand pr-8 pl-4 text-sm text-white">
+              {topics.map((name, i) => <option key={name} value={i}>{i + 1}. {name}</option>)}
+            </select>
+            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-white"><Chevron /></span>
+          </label>
+          <button type="button" aria-label="Next concept" disabled={topic === topics.length - 1}
+            className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
+            onClick={() => changeTopic(topic + 1)}>
+            <span className="-rotate-90"><Chevron /></span>
+          </button>
+        </div>
         {topics.map((name, i) => (
           <button
             key={name}
             onClick={() => changeTopic(i)}
             aria-current={topic === i ? "page" : undefined}
-            className={`rounded-full border px-4 py-2 text-sm ${topic === i ? "border-brand bg-brand text-white" : "border-gray-200 bg-white text-gray-500"}`}
+            className={`hidden rounded-full border px-4 py-2 text-sm sm:inline-block ${topic === i ? "border-brand bg-brand text-white" : "border-gray-200 bg-white text-gray-500"}`}
           >
             {i + 1}. {name}
           </button>
         ))}
       </nav>
-      <div key={topic} className="concept-scene rounded-[32px] bg-slate-50/70 px-5 py-6 sm:px-8">
-        <div>
-          <h2 className="text-center text-3xl font-semibold tracking-tight sm:text-4xl">
-            {topics[topic]}
-          </h2>
-          <div className="sticky top-2 z-20 mx-auto mt-2 mb-6 w-fit max-w-full rounded-2xl bg-slate-50/95 px-2 py-1.5 text-center">
-            <div role="status" aria-atomic="true" className="max-w-xl text-balance">
-              <p className="text-base font-medium tracking-tight">{caption}</p>
-              {detail && <p className="mt-0.5 text-sm leading-5 text-gray-500">{detail}</p>}
-            </div>
-            {controls && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                {controls}
+      <div key={topic} className="concept-scene route-lessons">
+        {routing ? diagram : (
+          <>
+            <header className="lesson-header">
+              <div>
+                <h2>{topics[topic]}</h2>
+                <p role="status">{caption}</p>
               </div>
-            )}
-          </div>
-          {diagram}
-        </div>
+              {controls && <div className="lesson-controls flex-wrap">{controls}</div>}
+            </header>
+            <div className="concept-visual">{diagram}</div>
+            {detail && <p className="lesson-outcome" role="status">{detail}</p>}
+            {methods}
+          </>
+        )}
       </div>
     </section>
   );
 }
 
-function Panel({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-3xl border-2 border-gray-200 bg-white p-5 sm:p-7">
-      <h3 className="mb-5 text-center text-xl font-semibold sm:text-2xl">
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
 function Columns({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-6 md:grid-cols-3">{children}</div>;
+  return <div className="concept-columns">{children}</div>;
 }
+
 function Tag({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded-xl bg-blue-50 px-4 py-2 text-base text-brand">
-      {children}
-    </span>
-  );
+  return <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm text-brand">{children}</span>;
 }
-function Arrow({ label }: { label?: string }) {
+
+function Arrow({ label, method }: { label: string; method?: string }) {
   return (
-    <div className="text-center text-brand">
-      <p className="text-base font-medium">{label}</p>
-      <span className="inline-block text-5xl lg:text-6xl" aria-hidden="true">
-        →
-      </span>
+    <div className="concept-arrow">
+      <span>{label}</span>
+      <i aria-hidden="true" />
+      {method && <span className="rpc-method">{method}</span>}
     </div>
   );
 }
+
 function Server({
   id,
   rows,
@@ -542,204 +496,178 @@ function Server({
   note?: string;
 }) {
   return (
-    <div>
-      <div
-        className={`mx-auto h-44 w-36 transition-opacity sm:h-48 sm:w-40 ${offline ? "opacity-25" : ""}`}
-      >
-        <ReplicaArtwork />
+    <div className="concept-replica">
+      <div>
+        <div className="concept-device" data-offline={offline}><ReplicaArtwork /></div>
+        <h3>Server {id + 1}</h3>
+        {role && <p className={role.toLowerCase().includes("leader") ? "text-brand" : ""}>{role}</p>}
       </div>
-      <h3 className="mt-2 text-center text-xl font-semibold">
-        Server {id + 1}
-      </h3>
-      {role && (
-        <p
-          className={`mt-1 text-center text-base ${role.includes("leader") || role === "Leader" ? "text-brand" : "text-gray-500"}`}
-        >
-          {role}
-        </p>
-      )}
-      <div className={`mt-3 transition-opacity ${offline ? "opacity-40" : ""}`}>
-        <Table rows={rows} highlight={highlight} staleKey={staleKey} />
+      <div data-offline={offline}>
+        <Table rows={rows} highlight={highlight} staleKey={staleKey} label={`Server ${id + 1} rows`} />
       </div>
-      {note && <p className="mt-4 text-center text-sm text-brand">{note}</p>}
+      {note && <p className="replica-note" data-warning={!!staleKey}>{note}</p>}
     </div>
   );
 }
+
 function Table({
   rows,
   highlight,
   staleKey,
   onSelect,
+  label = "Users",
 }: {
   rows: Row[];
   highlight?: string;
   staleKey?: string;
   onSelect?: (id: string) => void;
+  label?: string;
 }) {
   return (
-    <div className="reference-table mx-auto w-full max-w-full">
-      <h3
-        className="reference-table-title py-2 text-center text-sm font-medium text-gray-600"
-      >
-        USERS TABLE
-      </h3>
-      <div className="reference-table-grid">
-        <table
-          className="w-full border-collapse text-left text-base"
-        >
-          <thead className="bg-gray-100 text-gray-500">
-            <tr>
-              <th className="border-r border-gray-200 px-4 py-2 font-medium">
-                ID
-              </th>
-              <th className="px-4 py-2 font-medium">STUDENT</th>
+    <div className="concept-table">
+      <table aria-label={label}>
+        <thead>
+          <tr><th scope="col">ID</th><th scope="col">Student</th></tr>
+        </thead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.id} data-highlight={highlight === row.id} data-stale={staleKey === row.id}>
+              <td>
+                {onSelect ? (
+                  <button type="button" onClick={() => onSelect(row.id)} aria-pressed={highlight === row.id}>
+                    {row.id}
+                  </button>
+                ) : row.id}
+              </td>
+              <td>
+                <i style={{ background: row.color }} aria-hidden="true" />
+                {row.name}
+                {staleKey === row.id && <span>Stale</span>}
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className={`border-t border-gray-200 transition-colors ${highlight === row.id ? "bg-violet-50" : ""}`}
-              >
-                <td className="border-r border-gray-200 px-4 py-2">
-                  {onSelect ? (
-                    <button
-                      onClick={() => onSelect(row.id)}
-                      className="text-brand underline underline-offset-4"
-                    >
-                      {row.id}
-                    </button>
-                  ) : (
-                    row.id
-                  )}
-                </td>
-                <td className="px-4 py-2">
-                  <span
-                    className="mr-2 inline-block size-3 rounded-full sm:size-4"
-                    style={{ background: row.color }}
-                  />
-                  {row.name}
-                  {staleKey === row.id && (
-                    <span className="ml-2 inline-block rounded-md bg-red-500 px-1.5 py-0.5 align-middle text-xs font-semibold leading-none text-white">
-                      OLD
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
-// Match the backend's stable FNV-1a rule, rather than inventing an even split.
-function shard(key: string) {
-  let hash = 2166136261;
-  for (const byte of new TextEncoder().encode(key))
-    hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-  return hash % 2;
+
+// Each line is one write. A null value deletes the row for that ID.
+const writes: [id: number, name: string | null][] = [
+  [101, "Maya"], [102, "Noah"], [103, "Ava"], [104, "Mina"],
+  [105, "Sam"], [104, null], [105, null], [104, "Leo"],
+  [106, "Zoe"], [106, null], [107, "Finn"], [107, null],
+  [105, "Ivy"], [101, "Maya Chen"],
+];
+const cutoff = 12;
+
+function applyWrites(rows: Row[], from: number, through: number) {
+  const students = new Map(rows.map(row => [row.id, row]));
+  for (const [key, name] of writes.slice(from, through)) {
+    const id = String(key);
+    if (name === null) students.delete(id);
+    else students.set(id, { id, name, color: colors[(key - 101) % colors.length] });
+  }
+  return Array.from(students.values());
 }
 
-// Draw each instruction as a sheet, so compaction removes pages without
-// confusing the log history with the rows produced by applying that history.
-function LogPages({ compacted }: { compacted: boolean }) {
-  return (
-    <div className="mx-auto w-full max-w-xs">
-      <svg
-        viewBox="0 0 400 460"
-        className="w-full"
-        role="img"
-        aria-label={
-          compacted
-            ? "Log pages 13 and 14 remain after snapshot through 12"
-            : "Fourteen stacked log pages"
-        }
-      >
-        <defs>
-          <linearGradient id="log-paper" x1="0" y1="0" x2="1" y2="1">
-            <stop stopColor="#faf9f5" />
-            <stop offset=".6" stopColor="#eeece4" />
-            <stop offset="1" stopColor="#dcd8cc" />
-          </linearGradient>
-          <filter
-            id="log-paper-shadow"
-            x="-20%"
-            y="-30%"
-            width="150%"
-            height="180%"
-          >
-            <feDropShadow
-              dx="0"
-              dy="5"
-              stdDeviation="4"
-              floodColor="#635b48"
-              floodOpacity=".22"
-            />
-          </filter>
-        </defs>
-        {Array.from({ length: 14 }, (_, i) => {
-          const covered = compacted && i < 12;
-          const y = compacted ? (i - 12) * 28 + 128 : i * 26 + 8;
+// For the restore path, start at the checkpoint and apply only later writes.
+const savedRows = applyWrites([], 0, cutoff);
+
+function SnapshotExample({ compacted }: { compacted: boolean }) {
+  const [index, setIndex] = useState(writes.length);
+  const [playing, setPlaying] = useState(false);
+  const atSnapshot = compacted && index === cutoff;
+  const rightStart = compacted ? cutoff + 1 : 8;
+  const onRight = index >= rightStart;
+  const atEnd = index === writes.length;
+  const action = playing ? "Pause" : atEnd ? "Replay" : "Play";
+  const rows = compacted ? applyWrites(savedRows, cutoff, index) : applyWrites([], 0, index);
+  const [id, value] = writes[index - 1];
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      setIndex(index + 1);
+      if (index + 1 === writes.length) setPlaying(false);
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [index, playing]);
+
+  function inspect(entry: number) {
+    setPlaying(false);
+    setIndex(entry);
+  }
+
+  function page(first: number, last: number) {
+    return (
+      <div className="ledger-page">
+        <div className="ledger-line ledger-heading" aria-hidden="true">
+          <span>No.</span><span>ID</span><span>Student</span>
+        </div>
+        {writes.slice(first - 1, last).map(([key, name], i) => {
+          const n = first + i;
           return (
-            <g
-              key={i}
-              transform={`translate(0 ${y})`}
-              style={{
-                opacity: covered ? 0 : 1,
-                transition: "opacity 650ms ease",
-                pointerEvents: "none",
-              }}
-            >
-              <path d="M92 7 L367 15 L313 105 L27 91 Z" fill="#d3cec0" />
-              <path
-                d="M92 4 L367 12 L313 102 L27 88 Z"
-                fill="#f4f1e8"
-                stroke="#d0cbbe"
-                strokeWidth=".6"
-              />
-              <path
-                d="M92 1 L367 9 L313 99 L27 85 Z"
-                fill="url(#log-paper)"
-                stroke="#e3dfd3"
-                strokeWidth=".6"
-                filter="url(#log-paper-shadow)"
-              />
-              <text
-                x="207"
-                y="43"
-                textAnchor="middle"
-                fill="#8b887f"
-                fontSize="17"
-                letterSpacing="3"
-                transform="rotate(2 207 43)"
-              >
-                LOGS
-              </text>
-              <text
-                x="184"
-                y="94"
-                textAnchor="middle"
-                fill="#555650"
-                fontSize="16"
-              >
-                {i + 1} · saved instruction
-              </text>
-            </g>
+            <button type="button" key={n} className="ledger-line" aria-pressed={index === n}
+              aria-label={`Entry ${n}, ${name === null ? "delete" : "save " + name}, ID ${key}`}
+              onClick={() => inspect(n)}>
+              <span>{String(n).padStart(2, "0")}</span>
+              <span>{key}</span>
+              <span>{name ?? <em>Deleted</em>}</span>
+            </button>
           );
-        }).reverse()}
-        {compacted && (
-          <text
-            x="200"
-            y="300"
-            textAnchor="middle"
-            fill="#657083"
-            fontSize="16"
-          >
-            Pages 1–12 covered by the snapshot
-          </text>
-        )}
-      </svg>
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="concept-pair snapshot-example">
+      <figure>
+        <div className="ledger" role="group" aria-label="Inspect log entries">
+          {compacted ? (
+            <button type="button" className="ledger-page ledger-snapshot" aria-pressed={atSnapshot}
+              aria-label="Inspect snapshot through entry 12" onClick={() => inspect(cutoff)}>
+              <strong>
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" />
+                  <path d="m6.5 10 2.3 2.3 4.7-5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Snapshot
+              </strong>
+              <span className="ledger-through">Through entry {cutoff}</span>
+              <span className="ledger-line ledger-heading">
+                <span>ID</span><span>Student</span>
+              </span>
+              {savedRows.map(row => (
+                <span className="ledger-line" key={row.id}><span>{row.id}</span><span>{row.name}</span></span>
+              ))}
+            </button>
+          ) : page(1, rightStart - 1)}
+          {page(rightStart, writes.length)}
+          <LedgerPaper right={onRight} row={atSnapshot ? null : index - (onRight ? rightStart : 1)} />
+        </div>
+        <figcaption>{compacted ? "Snapshot + 2 entries" : "14 log entries"}</figcaption>
+      </figure>
+      <div className="concept-arrow">
+        <button type="button" className="ledger-replay" onClick={() => {
+          if (atEnd) setIndex(compacted ? cutoff : 1);
+          setPlaying(!playing);
+        }}>
+          <PlaybackIcon action={action} />
+          {action === "Play" ? "Resume" : action}
+        </button>
+        <i aria-hidden="true" />
+      </div>
+      <figure>
+        <div className="ledger-result">
+          <Table rows={rows} highlight={atSnapshot ? undefined : String(id)} />
+        </div>
+        <figcaption role="status">
+          {atSnapshot ? "Saved rows" : atEnd ? "Current rows" : `After entry ${index}`}
+          {!atSnapshot && <span className="sr-only">{value === null ? `Deleted ID ${id}` : `Saved ${value} at ID ${id}`}.</span>}
+        </figcaption>
+      </figure>
     </div>
   );
 }
