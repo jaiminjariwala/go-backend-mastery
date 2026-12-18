@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { shardOwner } from "@/lib/shard-owner";
-import { HashLesson, ShardFork, VotingExample } from "./routing-lessons";
+import { HashLesson, VotingExample } from "./routing-lessons";
 import { Chevron } from "./chevron";
-import { LedgerPaper } from "./ledger-paper";
+import { LessonHeader, type LessonMessage } from "./lesson-header";
 import { PlaybackIcon } from "./playback-icon";
 import { ReplicaArtwork } from "./replica-artwork";
 import "./visual-concepts.css";
@@ -56,9 +56,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     </>
   );
   let diagram: React.ReactNode;
-  let caption = "";
-  let detail: React.ReactNode = null;
-  let methods: React.ReactNode = null;
+  let messages: LessonMessage[] = [];
   let controls: React.ReactNode = null;
 
   const routing = topic === "hashing" || topic === "votes";
@@ -70,14 +68,13 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     diagram = (
       <div className="mx-auto max-w-lg">
         <h3 className="mb-3">Users</h3>
-        <Table rows={original} highlight="101" />
-        <div className="mt-5 flex justify-center gap-3">
-          <Tag>Key: 101</Tag>
-          <Tag>Value: Maya</Tag>
-        </div>
+        <Table rows={original} />
       </div>
     );
-    caption = "A key is a name tag. A value is what we save.";
+    messages = [{
+      caption: <>In row 101, the key is <strong>101</strong> and the value is <strong>“Maya”</strong>.</>,
+      explanation: "The ID tells the database which row to find. The student’s name is the value stored there.",
+    }];
   } else if (topic === "replication") {
     diagram = (
       <Columns>
@@ -91,61 +88,38 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         ))}
       </Columns>
     );
-    caption = "Three copies. Same rows.";
-    detail =
-      "These three servers form one group: a team storing copies of the same data.";
+    messages = [
+      {
+        caption: "Three copies. Same rows.",
+        explanation: "These servers form one group. Each server stores a copy of all five rows.",
+      },
+      {
+        caption: <>All three servers now show <strong>“Maya Chen”</strong> in row 101.</>,
+        explanation: "You changed one name. Replication copied the update to the other servers.",
+      },
+    ];
     controls = (
       <button className={button} onClick={() => setStep((n) => (n ? 0 : 1))}>
         {step ? "Restore Maya" : "Change Maya to Maya Chen"}
       </button>
     );
   } else if (topic === "agreement") {
-    diagram = (
-      <>
-        <div className="mb-7 flex flex-wrap items-center justify-center gap-4">
-          <Tag>Save 101 Maya Chen</Tag>
-          <span className="text-3xl text-brand">→</span>
-          <Tag>
-            {step === 0
-              ? "Waiting"
-              : step === 1
-                ? "1 of 3 recorded"
-                : "2 of 3 recorded"}
-          </Tag>
-        </div>
-        <Columns>
-          {[0, 1, 2].map((id) => (
-            <Server
-              key={id}
-              id={id}
-              role={id === 0 ? "Leader" : "Follower"}
-              rows={step >= 2 && (id < 2 || step === 3) ? updated : original}
-              highlight={step >= 2 ? "101" : undefined}
-              note={
-                (step >= 1 && id === 0) || (step >= 2 && id === 1) || step === 3
-                  ? "✓ Instruction recorded on disk"
-                  : "Waiting for instruction"
-              }
-            />
-          ))}
-        </Columns>
-      </>
-    );
-    caption =
-      step < 2
-        ? "The leader records it. A follower records a copy."
-        : "Saved means two of three agreed.";
-    detail =
-      step === 3
-        ? "The third copy has caught up too."
-        : "The leader replies after agreement and after applying the change to its rows.";
-    controls = next(3);
+    diagram = <AgreementLesson title={title} />;
   } else if (topic === "elections" || topic === "split") {
     const split = topic === "split";
-    const separated = split && step > 0 && step < 3;
+    // Keep both recovery paths in the header so choosing to save never moves the diagram.
+    const stage = { start: 0, apart: 1, saved: 2, unchanged: 3, caughtUp: 4 };
+    const apart = step === stage.apart || step === stage.saved;
+    const rejoined = step === stage.unchanged || step === stage.caughtUp;
+    const savedOnPair = step === stage.saved || step === stage.caughtUp;
+    const roles = [
+      rejoined ? "Follower" : apart ? (split ? "Isolated leader" : "Stopped") : "Leader",
+      apart ? "New leader" : rejoined ? "Leader" : "Follower",
+      "Follower",
+    ];
     diagram = (
       <div className="relative mx-auto max-w-[816px]">
-        {separated && (
+        {split && apart && (
           <>
             <svg
               role="img"
@@ -179,122 +153,136 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
                 <circle cx="169" cy="9" r="5" fill="currentColor" />
               </svg>
             </div>
-            <p className="mb-4 text-center text-sm font-medium text-brand md:hidden">
-              Server 1 is alone. Servers 2 and 3 are still together.
-            </p>
           </>
         )}
         <Columns>
-          {[0, 1, 2].map((id) => (
-            <div key={id}>
+          {roles.map((role, id) => {
+            const hasUpdate = savedOnPair && (id !== 0 || rejoined);
+            return (
               <Server
+                key={id}
                 id={id}
-                offline={!split && step > 0 && step < 3 && id === 0}
-                rows={
-                  step === 3 || (step === 2 && id !== 0) ? updated : original
-                }
-                role={
-                  step === 0
-                    ? id === 0
-                      ? "Leader"
-                      : "Follower"
-                    : id === 0
-                      ? step === 3
-                        ? "Follower · caught up"
-                        : split
-                          ? "Alone · old leader"
-                          : "Stopped"
-                      : id === 1
-                        ? "New leader"
-                        : "Follower"
-                }
+                role={role}
+                offline={!split && apart && id === 0}
+                rows={hasUpdate ? updated : original}
+                highlight={hasUpdate ? "101" : undefined}
+                staleKey={savedOnPair && !hasUpdate ? "101" : undefined}
               />
-            </div>
-          ))}
+            );
+          })}
         </Columns>
       </div>
     );
-    caption =
-      step === 3
-        ? "Three connected copies. Same saved rows."
-        : step === 0
-          ? "Three servers. One leader."
-          : split
-            ? "Running does not mean connected."
-            : "Leader stopped. The others pick a new one.";
-    detail =
-      split && step === 2
-        ? "The connected pair saved the new value. The isolated copy still has Maya."
-        : "Two connected servers can save a change. One server alone cannot.";
+    const returnCaption = split
+      ? "The network reconnects. Server 1 rejoins as a follower."
+      : "Server 1 restarts as a follower. Server 2 stays leader.";
+    messages = [
+      {
+        caption: <>Server 1 leads the group. All three copies show <strong>“Maya”</strong> in row 101.</>,
+        explanation: "Two connected servers can elect a leader and save an update.",
+      },
+      {
+        caption: split
+          ? <>Server 1 is isolated. <strong>Server 2</strong> now leads the connected pair.</>
+          : <>Server 1 stopped. <strong>Server 2</strong> won the election.</>,
+        explanation: "Choosing a new leader leaves row 101 unchanged. All three copies still say “Maya”.",
+      },
+      {
+        caption: <>Servers 2 and 3 saved <strong>“Maya Chen”</strong> in row 101.</>,
+        explanation: split
+          ? "Server 1 still has “Maya”. Heal the network to let it catch up."
+          : "Server 1 last stored “Maya”. Restart it to pick up the saved update.",
+      },
+      {
+        caption: returnCaption,
+        explanation: "You didn’t save a new name, so all three copies still show “Maya”.",
+      },
+      {
+        caption: returnCaption,
+        explanation: "Server 1 caught up with the pair. All three copies now show “Maya Chen”.",
+      },
+    ];
     controls = (
       <>
-        <button
-          className={button}
-          onClick={() => setStep((n) => (n === 0 ? 1 : n === 3 ? 0 : 3))}
-        >
-          {step === 3
-            ? "Reset example"
-            : step
-              ? split
-                ? "Heal network"
-                : "Restart server"
-              : split
-                ? "Isolate leader"
-                : "Stop leader"}
+        <button className="pill-button pair-save" disabled={step !== stage.apart}
+          aria-label="Save Maya Chen on the pair" onClick={() => setStep(stage.saved)}>
+          Save Maya Chen<span> on the pair</span>
         </button>
-        {step > 0 && step < 3 && (
-          <button className={button} onClick={() => setStep(2)}>
-            Save Maya Chen on the pair
+        {apart ? (
+          <button className={button} onClick={() => setStep(savedOnPair ? stage.caughtUp : stage.unchanged)}>
+            {split ? "Heal network" : "Restart server"}
+          </button>
+        ) : rejoined ? (
+          <button className={button} onClick={() => setStep(stage.start)}>Reset example</button>
+        ) : (
+          <button className={button} onClick={() => setStep(stage.apart)}>
+            {split ? "Isolate leader" : "Stop leader"}
           </button>
         )}
       </>
     );
   } else if (topic === "snapshots") {
     const compacted = step === 1;
-    caption = "A snapshot saves rows and completed request IDs. Select a log entry to see the table at that step.";
+    messages = [
+      {
+        caption: <>The server replays <strong>14 log entries</strong> to rebuild five rows.</>,
+        explanation: "Select an entry to see the table at that step.",
+      },
+      {
+        caption: <>The server loads the snapshot and replays just <strong>2 entries</strong>.</>,
+        explanation: "The snapshot saves the rows and completed request IDs through entry 12.",
+      },
+    ];
     controls = (
       <button className={button} onClick={() => setStep(compacted ? 0 : 1)}>
         {compacted ? "Show full log" : "Take snapshot through 12"}
       </button>
     );
     diagram = <SnapshotExample key={step} compacted={compacted} />;
-    detail = compacted
-      ? <>Load the <strong>snapshot</strong> and replay <strong>2 entries</strong> to recover the same five rows.</>
-      : <>Starting from an empty table, the server replays <strong>14 entries</strong> to rebuild five rows.</>;
   } else if (topic === "sharding") {
     const owner = shardOwner(selected, 2);
-    caption = "Select a row to find its shard. All three servers in that shard store a copy.";
+    messages = [{
+      caption: <>The hash of ID {selected} puts this row on <strong>Shard {owner + 1}</strong>.</>,
+      explanation: "Select a row to find its shard. Each shard keeps three copies of its rows.",
+    }];
     diagram = (
       <div className="shard-example">
-        <div>
+        <div className="shard-source">
           <h3>All rows</h3>
-          <Table rows={original} highlight={selected} onSelect={setSelected} />
+          <Table rows={original} highlight={selected} onSelect={setSelected} label="All rows" />
         </div>
-        <ShardFork route={owner} label={`Hash ID ${selected}`}>
-          {group => (
-            <div className="shard-copies">
-              <div>
-                <h3>Shard {group + 1}</h3>
-                <div className="shard-racks" aria-hidden="true">
-                  {[0, 1, 2].map(id => <ReplicaArtwork key={id} compact />)}
-                </div>
-              </div>
-              <Table rows={original.filter(row => shardOwner(row.id, 2) === group)}
-                highlight={selected} label={`Shard ${group + 1} rows`} />
+        <span aria-hidden="true" className="shard-equals">=</span>
+        {[0, 1].map(group => (
+          <div key={group} className="shard-copies">
+            <div className="shard-racks" aria-hidden="true">
+              {[0, 1, 2].map(id => <ReplicaArtwork key={id} compact />)}
             </div>
-          )}
-        </ShardFork>
+            <h3>Shard {group + 1}</h3>
+            <Table rows={original.filter(row => shardOwner(row.id, 2) === group)}
+              highlight={selected} label={`Shard ${group + 1} rows`} />
+          </div>
+        ))}
       </div>
     );
-    detail = <>The FNV-1a hash of ID {selected} leaves a remainder of <strong>{owner}</strong> when divided by 2.
-      {" "}The row goes to <strong>Shard {owner + 1}</strong>.</>;
   } else if (topic === "reads") {
-    caption = [
-      "Server 3 still has an old value for row 101.",
-      "The leader checks with a majority before returning the latest value.",
-      "The server saved the change, but the reply never reached the browser.",
-      "The browser retries with the same request ID. The server returns the saved result.",
-    ][step];
+    messages = [
+      {
+        caption: <>Server 3 still shows <strong>“Maya”</strong> in row 101.</>,
+        explanation: "Reading directly from this follower would miss the update to “Maya Chen”.",
+      },
+      {
+        caption: <>The leader checks with a majority and returns <strong>“Maya Chen”</strong>.</>,
+        explanation: "A verified read returns the latest value even while Server 3 is catching up.",
+      },
+      {
+        caption: <>The server saved the name, but the browser received <strong>no reply</strong>.</>,
+        explanation: "Row 101 identifies the student. Request 42 identifies this particular save.",
+      },
+      {
+        caption: <>The browser retries <strong>request 42</strong>. The server returns the saved result.</>,
+        explanation: "Reusing the same request ID prevents a second write. A new ID starts a new operation.",
+      },
+    ];
     controls = next(3);
     diagram = step === 0 ? (
       <Columns>
@@ -322,20 +310,23 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         </figure>
       </div>
     );
-    detail = [
-      "Reading directly from a lagging follower could return Maya instead of Maya Chen.",
-      "A verified read returns Maya Chen, even while Server 3 is catching up.",
-      "Row 101 identifies the student. Request 42 identifies this particular save.",
-      "Reusing request 42 prevents a second write. A new request ID starts a new operation.",
-    ][step];
   } else if (topic === "grpc") {
-    caption = "gRPC carries messages between processes. Raft decides when a write is committed.";
+    messages = [{
+      caption: <><strong>gRPC Remote Procedure Calls</strong> let a program call a function on another server.</>,
+      explanation: "Our Go services use gRPC to share a message format and reuse connections.",
+    }];
+    controls = (
+      <button type="button" className="pill-button" aria-expanded={step === 1}
+        aria-controls="grpc-methods" onClick={() => setStep(step ? 0 : 1)}>
+        {step ? "Hide" : "Show"} call details <Chevron />
+      </button>
+    );
     diagram = (
       <div className="grpc-route">
         <figure>
           <img className="concept-device" src="/client-computer.png" alt="" />
           <figcaption>Browser</figcaption>
-          <p>Send a write</p>
+          <p>Save row 101</p>
         </figure>
         <Arrow label="HTTP" />
         <figure>
@@ -355,26 +346,27 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
           <figcaption>Follower</figcaption>
           <p>Store a copy</p>
         </figure>
+        <dl id="grpc-methods" hidden={!step}>
+          <div><dt>Execute</dt><dd>The controller asks the leader to read, save or delete a row.</dd></div>
+          <div><dt>Deliver</dt><dd>Servers exchange votes, log entries and snapshots. A receipt confirms delivery. Raft decides when a write is final.</dd></div>
+        </dl>
       </div>
     );
-    methods = (
-      <dl className="grpc-methods">
-        <div>
-          <dt>Execute</dt>
-          <dd>The controller asks the shard’s leader to save, read or delete a row.</dd>
-        </div>
-        <div>
-          <dt>Deliver</dt>
-          <dd>Raft servers exchange votes, log entries and snapshots. A receipt confirms delivery only.</dd>
-        </div>
-      </dl>
-    );
   } else if (topic === "kubernetes") {
-    caption = [
-      "Each Pod runs one server and keeps its data on a persistent volume.",
-      "The first Pod stops. Its persistent volume keeps the rows on disk.",
-      "A replacement Pod uses the same name and reconnects to the same volume.",
-    ][step];
+    messages = [
+      {
+        caption: <>Each Pod runs one server and stores its data on a <strong>persistent volume</strong>.</>,
+        explanation: "The volume holds the server’s rows on disk, so they survive a Pod replacement.",
+      },
+      {
+        caption: <>The first Pod stops. Its <strong>volume</strong> keeps the rows on disk.</>,
+        explanation: "Kubernetes can replace the Pod while the other two servers keep running.",
+      },
+      {
+        caption: <>The replacement Pod reconnects to the <strong>same volume</strong>.</>,
+        explanation: "Kubernetes restores the Pod’s name and storage. Raft still elects the leader and checks for a majority.",
+      },
+    ];
     controls = next(2);
     diagram = (
       <>
@@ -402,7 +394,6 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         </div>
       </>
     );
-    detail = "Kubernetes replaces the Pod. Raft still elects the leader and checks for a majority.";
   }
   return (
     <section className="mt-7" aria-label="Visual database concepts">
@@ -442,18 +433,12 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
         ))}
       </nav>
       <div key={topic} className="concept-scene route-lessons">
-        {routing ? diagram : (
+        {routing || topic === "agreement" ? diagram : (
           <>
-            <header className="lesson-header">
-              <div>
-                <h2>{title}</h2>
-                <p role="status">{caption}</p>
-              </div>
-              {controls && <div className="lesson-controls flex-wrap">{controls}</div>}
-            </header>
+            <LessonHeader title={title} messages={messages} current={topic === "grpc" ? 0 : step}>
+              {controls}
+            </LessonHeader>
             <div className="concept-visual">{diagram}</div>
-            {detail && <p className="lesson-outcome" role="status">{detail}</p>}
-            {methods}
           </>
         )}
       </div>
@@ -461,12 +446,228 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   );
 }
 
-function Columns({ children }: { children: React.ReactNode }) {
-  return <div className="concept-columns">{children}</div>;
+// "in" records a new log entry. "out" applies a committed entry to its table.
+type AgreementFrame = { recorded: number; applied: number; signal?: "in" | "out" };
+const agreementSteps: (LessonMessage & { frames: AgreementFrame[]; inFlight?: LessonMessage })[] = [
+  {
+    caption: <>You ask the leader to change row 101 from “Maya” to <strong>“Maya Chen”</strong>.</>,
+    explanation: "Two servers must record the instruction before the leader can commit it.",
+    frames: [{ recorded: 0, applied: 0 }],
+  },
+  {
+    caption: <>The leader logs <strong>“Maya Chen”</strong>. All three tables still show “Maya”.</>,
+    explanation: "Recording saves the instruction on disk. Applying it changes the table.",
+    frames: [
+      { recorded: 1, applied: 0, signal: "in" },
+      { recorded: 1, applied: 0 },
+    ],
+  },
+  {
+    caption: <>Server 2 confirms its copy. The leader <strong>commits</strong> and updates its table.</>,
+    explanation: "The leader can reply now. Server 2 is still waiting for the commit notice.",
+    inFlight: {
+      caption: "Server 2 records a second copy of the update.",
+      explanation: "Once the leader confirms a majority, it can commit and apply the update.",
+    },
+    frames: [
+      { recorded: 2, applied: 0, signal: "in" },
+      { recorded: 2, applied: 0, signal: "out" },
+      { recorded: 2, applied: 1 },
+    ],
+  },
+  {
+    caption: <>Both followers apply the update. All three tables now show <strong>“Maya Chen”</strong>.</>,
+    explanation: "Servers 1 and 2 formed a majority. Server 3 caught up later.",
+    inFlight: {
+      caption: "The followers are catching up with the leader.",
+      explanation: "Each follower needs the log entry and the commit notice to update row 101.",
+    },
+    // The third copy is late. It doesn't trigger a second commit.
+    frames: [
+      { recorded: 2, applied: 1, signal: "out" },
+      { recorded: 3, applied: 2, signal: "in" },
+      { recorded: 3, applied: 2, signal: "out" },
+      { recorded: 3, applied: 3 },
+    ],
+  },
+];
+
+// Reserve space for each explanation so the controls stay still during a transfer.
+const agreementMessages: LessonMessage[] = agreementSteps.flatMap(
+  step => step.inFlight ? [step.inFlight, step] : [step],
+);
+
+function confirmedCopies({ recorded, signal }: AgreementFrame) {
+  return recorded - (signal === "in" ? 1 : 0);
 }
 
-function Tag({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm text-brand">{children}</span>;
+// A pinned server reports what is visible in this frame.
+function traceServer(id: number, frame: AgreementFrame) {
+  const { recorded, applied } = frame;
+  if (id >= recorded) {
+    return id === 0
+      ? "Server 1 has your request. It hasn’t written the instruction to disk yet."
+      : `Server ${id + 1} is waiting for the instruction. Its table still shows “Maya”.`;
+  }
+  if (id >= applied) {
+    if (id === 0) return confirmedCopies(frame) < 2
+      ? "Server 1 needs a second copy confirmed before it can commit."
+      : "Server 1 has committed the update and is applying it to row 101.";
+    return `Server ${id + 1} has the log entry. Its table still shows “Maya” until it applies the update.`;
+  }
+  if (id === 0) return "Server 1 has updated row 101 and can reply to the client.";
+  if (id === 1) return "Server 2 updated its table after the leader confirmed the commit.";
+  return "Server 3 caught up after the leader had enough copies to commit.";
+}
+
+function AgreementLesson({ title }: { title: string }) {
+  const [step, setStep] = useState(0);
+  const [phase, setPhase] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [trace, setTrace] = useState<number | null>(null);
+  const frames = agreementSteps[step].frames;
+  const frame = frames[phase];
+  const last = step === agreementSteps.length - 1;
+
+  const lesson = agreementSteps[step];
+  const current = frame.signal && lesson.inFlight ? lesson.inFlight : lesson;
+  const messages = trace === null ? agreementMessages : [...agreementMessages, {
+    caption: current.caption,
+    explanation: traceServer(trace, frame),
+  }];
+
+  const goTo = useCallback((next: number, play = false) => {
+    const skipMotion = next <= step || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setPlaying(play && next < agreementSteps.length - 1);
+    setStep(next);
+    setPhase(skipMotion ? agreementSteps[next].frames.length - 1 : 0);
+  }, [step]);
+
+  useEffect(() => {
+    // Advance when the log entry or table transfer animates in. Also settle the
+    // step if motion is disabled mid-flight or the browser drops the animation.
+    if (frame.signal) {
+      const finish = () => setPhase(frames.length - 1);
+      const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+      media.addEventListener("change", finish);
+      const timeout = window.setTimeout(finish, 1600);
+      return () => {
+        media.removeEventListener("change", finish);
+        window.clearTimeout(timeout);
+      };
+    }
+    if (!playing) return;
+    const timer = window.setTimeout(() => goTo(step + 1, true), 3200);
+    return () => window.clearTimeout(timer);
+  }, [frame, frames, step, playing, goTo]);
+
+  return (
+    <>
+      <LessonHeader title={title} messages={messages} current={trace === null ? messages.indexOf(current) : messages.length - 1}
+        controlsLabel="Agreement playback">
+        <button className="pill-button agreement-back" aria-label="Previous step"
+          disabled={step === 0} onClick={() => goTo(step - 1)}>
+          <Chevron />
+        </button>
+        <button className="pill-button agreement-play" aria-label={playing ? "Pause steps" : "Play steps"}
+          title={playing ? "Pause steps" : "Play steps"}
+          onClick={() => {
+            if (playing) setPlaying(false);
+            else if (frame.signal && !last) setPlaying(true);
+            else goTo(last ? 0 : step + 1, true);
+          }}>
+          <PlaybackIcon action={playing ? "Pause" : "Play"} />
+        </button>
+        <span>Step {step + 1} of {agreementSteps.length}</span>
+        <button className={button} onClick={() => goTo(last ? 0 : step + 1)}>
+          {last ? "Replay" : "Next step →"}
+        </button>
+      </LessonHeader>
+      <div className="concept-visual">
+        <Agreement frame={frame} trace={trace} onTrace={setTrace}
+          onArrival={() => setPhase(phase + 1)} />
+      </div>
+    </>
+  );
+}
+
+function Agreement({ frame, trace, onTrace, onArrival }: {
+  frame: AgreementFrame;
+  trace: number | null;
+  onTrace: (id: number | null) => void;
+  onArrival: () => void;
+}) {
+  const { recorded, applied, signal } = frame;
+  const confirmed = confirmedCopies(frame);
+  const committed = confirmed >= 2;
+
+  return (
+    <div className="agreement" onKeyDown={e => { if (e.key === "Escape") onTrace(null); }}>
+      <div className="agreement-heading">
+        <h3>Servers</h3>
+        {trace === null ? <p>Select to trace</p> : <button onClick={() => onTrace(null)}>Show all</button>}
+      </div>
+      <div className="agreement-heading">
+        <h3>Raft log on disk</h3>
+        <p>{recorded} of 3 recorded</p>
+      </div>
+      <div className="agreement-heading agreement-decision">
+        <h3>Majority</h3>
+        <p role="status" data-committed={committed}>
+          {committed ? (
+            <>
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+                <path d="m4 10 4 4 8-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Committed
+            </>
+          ) : confirmed ? "1 more needed" : "2 copies needed"}
+        </p>
+      </div>
+      <div className="agreement-heading">
+        <h3>Database table<span> · Row 101</span></h3>
+        <p>{applied} of 3 applied</p>
+      </div>
+      {[0, 1, 2].map(id => {
+        const logged = id < recorded;
+        const changed = id < applied;
+        const selected = trace === id;
+        const role = id === 0 ? "Leader" : "Follower";
+        const writing = signal === "in" && id === recorded - 1;
+        const applying = signal === "out" && id === applied;
+        return (
+          <div className="agreement-server" key={id} data-selected={selected}
+            style={{ "--server": id } as React.CSSProperties}>
+            <button className="agreement-identity" aria-label={`Trace Server ${id + 1}, ${role}`}
+              aria-pressed={selected} onClick={() => onTrace(selected ? null : id)}>
+              <span className="concept-device" aria-hidden="true"><ReplicaArtwork /></span>
+              <strong>Server {id + 1}</strong>
+              <span>{role}</span>
+            </button>
+            <div className="agreement-log">
+              <span className="sr-only">Server {id + 1} Raft log on disk. </span>
+              {logged ? (
+                <span className="agreement-entry" data-writing={writing}
+                  onAnimationEnd={writing ? onArrival : undefined}>
+                  Set row 101 to
+                  <strong>{updated[0].name}</strong>
+                </span>
+              ) : <span>No new entry</span>}
+            </div>
+            <div className="agreement-path" aria-hidden="true" data-confirmed={id < confirmed} data-applied={changed}>
+              {id > 0 && <span />}
+              {applying && <i onAnimationEnd={onArrival} />}
+            </div>
+            <Table rows={[changed ? updated[0] : original[0]]} label={`Server ${id + 1} database table`} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Columns({ children }: { children: React.ReactNode }) {
+  return <div className="concept-columns">{children}</div>;
 }
 
 function Arrow({ label, method }: { label: string; method?: string }) {
@@ -501,7 +702,11 @@ function Server({
       <div>
         <div className="concept-device" data-offline={offline}><ReplicaArtwork /></div>
         <h3>Server {id + 1}</h3>
-        {role && <p className={role.toLowerCase().includes("leader") ? "text-brand" : ""}>{role}</p>}
+        {role && (
+          <p data-warning={role === "Isolated leader"} className={role === "Leader" || role === "New leader" ? "text-brand" : ""}>
+            {role}
+          </p>
+        )}
       </div>
       <div data-offline={offline}>
         <Table rows={rows} highlight={highlight} staleKey={staleKey} label={`Server ${id + 1} rows`} />
@@ -543,7 +748,7 @@ function Table({
               <td>
                 <i style={{ background: row.color }} aria-hidden="true" />
                 {row.name}
-                {staleKey === row.id && <span>Stale</span>}
+                {staleKey === row.id && <span className="stale-label">Stale</span>}
               </td>
             </tr>
           ))}
@@ -580,7 +785,6 @@ function SnapshotExample({ compacted }: { compacted: boolean }) {
   const [playing, setPlaying] = useState(false);
   const atSnapshot = compacted && index === cutoff;
   const rightStart = compacted ? cutoff + 1 : 8;
-  const onRight = index >= rightStart;
   const atEnd = index === writes.length;
   const action = playing ? "Pause" : atEnd ? "Replay" : "Play";
   const rows = compacted ? applyWrites(savedRows, cutoff, index) : applyWrites([], 0, index);
@@ -625,6 +829,7 @@ function SnapshotExample({ compacted }: { compacted: boolean }) {
   return (
     <div className="concept-pair snapshot-example">
       <figure>
+        <figcaption>{compacted ? "Snapshot + 2 entries" : "14 log entries"}</figcaption>
         <div className="ledger" role="group" aria-label="Inspect log entries">
           {compacted ? (
             <button type="button" className="ledger-page ledger-snapshot" aria-pressed={atSnapshot}
@@ -641,14 +846,12 @@ function SnapshotExample({ compacted }: { compacted: boolean }) {
                 <span>ID</span><span>Student</span>
               </span>
               {savedRows.map(row => (
-                <span className="ledger-line" key={row.id}><span>{row.id}</span><span>{row.name}</span></span>
+                <span className="ledger-line" key={row.id}><span>{row.id}</span><span><i style={{ background: row.color }} aria-hidden="true" />{row.name}</span></span>
               ))}
             </button>
           ) : page(1, rightStart - 1)}
           {page(rightStart, writes.length)}
-          <LedgerPaper right={onRight} row={atSnapshot ? null : index - (onRight ? rightStart : 1)} />
         </div>
-        <figcaption>{compacted ? "Snapshot + 2 entries" : "14 log entries"}</figcaption>
       </figure>
       <div className="concept-arrow">
         <button type="button" className="ledger-replay" onClick={() => {
@@ -661,13 +864,13 @@ function SnapshotExample({ compacted }: { compacted: boolean }) {
         <i aria-hidden="true" />
       </div>
       <figure>
-        <div className="ledger-result">
-          <Table rows={rows} highlight={atSnapshot ? undefined : String(id)} />
-        </div>
         <figcaption role="status">
           {atSnapshot ? "Saved rows" : atEnd ? "Current rows" : `After entry ${index}`}
           {!atSnapshot && <span className="sr-only">{value === null ? `Deleted ID ${id}` : `Saved ${value} at ID ${id}`}.</span>}
         </figcaption>
+        <div className="ledger-result">
+          <Table rows={rows} highlight={atSnapshot ? undefined : String(id)} label="Restored rows" />
+        </div>
       </figure>
     </div>
   );

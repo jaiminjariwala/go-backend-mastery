@@ -17,8 +17,29 @@
   padding-bottom: 12px;
 }
 .lesson-header h2 { font-size: 26px; font-weight: 570; line-height: 1.2; letter-spacing: -.042em; }
-.lesson-header p, .vote-rule, .hash-calculation p { margin-top: 7px; color: var(--secondary); line-height: 1.5; }
+/* Reserve space for the longest step, including when a sentence wraps. */
+.lesson-summary {
+  display: grid;
+  margin-top: 2px;
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 490;
+  letter-spacing: -.02em;
+  text-wrap: pretty;
+}
+.lesson-summary > span { grid-area: 1 / 1; }
+.lesson-summary > [aria-hidden=true] { visibility: hidden; }
+.lesson-summary strong { font-weight: 650; }
+.lesson-summary small {
+  display: block;
+  margin-top: 4px;
+  color: var(--secondary);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
 .lesson-controls { flex: none; font-size: 13px; color: var(--secondary); }
+.lesson-controls > span + .primary { min-width: 112px; }
 .lesson-controls > span { margin-right: 6px; }
 .lesson-controls button[aria-pressed] { width: 39px; padding-inline: 0; }
 .hash-key {
