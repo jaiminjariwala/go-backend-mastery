@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import sample from "../../public/benchmarks/local-validation.json";
 import { DisclosureSummary } from "./disclosure-summary";
 import { PillButtons } from "./pill-buttons";
@@ -262,7 +262,9 @@ export function BenchmarkResults() {
           <DisclosureSummary>Run your own benchmark</DisclosureSummary>
           <p>Run this from the repository root. The test starts temporary servers and prints the report directory when it finishes.</p>
           <div className="bench-command">
-            <code>{command}</code>
+            <code>{command.split(" ").map((arg, i) => (
+              <Fragment key={i}>{i > 0 && " "}<span className="whitespace-nowrap">{arg}</span></Fragment>
+            ))}</code>
             <button className="console-button" onClick={async () => {
               try { await navigator.clipboard.writeText(command); setCopied(true); }
               catch { setCopied(false); setError("Select the command to copy it manually."); }
