@@ -2,14 +2,62 @@
 
 [Open the demo](https://raft.193-122-230-228.sslip.io/) · [Request flow](../../../web/public/raft-flow.svg) · [Private deployment](../README.md)
 
-Caddy serves a static version of the same Next.js console. Only HTTPS is public. An API request goes to the session gateway in a separate Docker network. The gateway cannot mount the private database or manage Docker.
+The [portfolio](https://jaiminjariwala.netlify.app/sharded-raft-kv) and [Concepts](https://jaiminjariwala.netlify.app/raft-concepts) are static pages on Netlify. The live demo runs on one Oracle Cloud VM. Opening a lesson makes no API calls to the cluster.
+
+[View the full Oracle screenshots](https://jaiminjariwala.netlify.app/sharded-raft-kv#oracle)
+
+Caddy serves the live Next.js console as static files. Only HTTPS is public. An API request goes to the session gateway in a separate Docker network. The gateway cannot mount the private database or manage Docker.
+
+## Visitor limits
 
 Each browser gets a random, secure, HTTP-only cookie. Tabs in one browser profile share a controller, two shards and six replica processes. A second profile gets a different cluster. Each controller owns its own ports, temporary files and test results.
 
-* Three sessions fit on the single VM. A fourth gets a retry screen.
-* Sessions last up to ten minutes. Two minutes without API traffic also releases a slot. Visible tabs poll once a second.
+* The [gateway](../guest/main.go) limits the demo to three active sessions. A fourth gets a retry screen. Three controllers and 18 replicas share the [guest container](compose.yaml), with a 360 MiB memory limit, a 0.75 CPU ceiling and up to 100 MiB of temporary files. I chose this cap to leave room for the other services on the 1 GB VM. The [local Docker test](#local-visitor-test) checks this workload on my Mac. The Oracle VM’s maximum remains untested.
+* A session expires after ten minutes so another visitor can take a turn. Visible tabs poll once a second even if nobody clicks. Two minutes without API traffic ends a session early. The gateway stops the processes and removes their files before it reuses the slot.
 * Each session allows 120 API actions and one failure test every 30 seconds. Avoid personal data.
 * Stopping one replica triggers an election if it led its shard. Stopping the VM interrupts every visitor.
+
+## Local visitor test
+
+I tested one to five simultaneous visitors on an Apple M1 Pro using Docker Desktop, Linux ARM64 and Go 1.27.0. A new offline container ran the gateway, database and HTTP clients for each trial. I changed the session count in a temporary build so the test could admit five. The public gateway still admits three.
+
+<p align="center">
+  <img src="../../../docs/screenshots/docker-flow.jpg" width="640" alt="Oracle routes HTTPS through Caddy. Inside Docker Desktop, a test client talks to a local gateway that starts a separate cluster for each cookie." />
+</p>
+
+Each visitor checked both shards once a second, wrote a distinct value to the same key and read it back. Each group ran twice for 30 seconds after startup.
+
+| Visitors | Reads verified | Peak RAM | Runs within targets |
+| ---: | ---: | ---: | ---: |
+| 1 | 60/60 | 79.6 MiB | 2/2 |
+| 2 | 120/120 | 137.3 MiB | 2/2 |
+| 3 | 180/180 | 191.6 MiB | 2/2 |
+| 4 | 240/240 | 240.2 MiB | 2/2 |
+| 5 | 258/300 | 294.3 MiB | 0/2 |
+
+The fifth visitor brought the group to its Linux task limit in a follow-up test. Docker counted 240 tasks and 20 refusals. With a temporary limit of 320, all 150 reads finished but memory peaked at 305.1 MiB. That left less than my 20% reserve. I’d test a full session with restarts on the shared VM before changing the live cap.
+
+[Full Docker screenshots](https://jaiminjariwala.netlify.app/sharded-raft-kv#docker) · [Recorded results](../../../docs/visitor-test.json) · [Test code](../guest/capacity_test.go)
+
+<details>
+<summary>Repeat the local test</summary>
+
+From `17-sharded-raft-kv`, use Go and a local Docker engine with cgroup v2. The [runner](../guest/capacity.sh) builds a temporary image and writes one JSON record per trial.
+
+```sh
+bash deploy/oracle/guest/capacity.sh > /tmp/raft-trials.jsonl
+bash deploy/oracle/guest/capacity.sh --diagnose > /tmp/raft-diagnostics.jsonl
+```
+
+Check `Passed` for the outcome. I required every round to verify the right value within one second, p95 below 500 ms, peak memory at most 288 MiB, no swap and no out-of-memory kills. Latency includes successful read and write requests after startup. The client connects over loopback, so these times exclude the public network, HTTPS, Caddy and browser rendering.
+
+</details>
+
+## Publish the lessons separately
+
+From `web/`, run `npm ci` and `npm run build:concepts`. Copy the contents of `.next/raft-concepts/` to the portfolio’s `v3/public/raft-concepts/` and build the portfolio. Its Next.js rewrite maps `/raft-concepts` to the exported HTML. The static bundle includes the same lessons used by the development console, including [Request flow](https://jaiminjariwala.netlify.app/raft-concepts#request-flow).
+
+The public console links to the lessons from Concepts and the retry screen. When someone leaves the live console for a lesson, their cluster can expire under the normal idle rule. The private and local consoles keep the lessons available inline.
 
 ## Deploy on the existing AMD VM
 
