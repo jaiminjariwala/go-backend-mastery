@@ -1,0 +1,39 @@
+{
+	admin off
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 5s
+			read_body 10s
+			idle 30s
+		}
+	}
+}
+
+{$DEMO_HOST} {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	encode gzip
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		X-Robots-Tag noindex
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	}
+	handle /api/* {
+		request_body {
+			max_size 4096
+		}
+		reverse_proxy sessions:8080
+	}
+	handle {
+		root * /srv
+		file_server
+	}
+}

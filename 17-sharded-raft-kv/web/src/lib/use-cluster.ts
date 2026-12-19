@@ -218,6 +218,8 @@ export function useCluster() {
           cache: "no-store",
           signal: AbortSignal.timeout(10000),
         });
+        if (response.status === 401 && process.env.NEXT_PUBLIC_RAFT_DEMO === "1")
+          window.dispatchEvent(new Event("demo-expired"));
         if (!response.ok) throw new Error(await response.text());
         return response.json();
       };
@@ -246,8 +248,15 @@ export function useCluster() {
   }, [request]);
   useEffect(() => {
     if (!cluster?.Live) return;
-    const timer = setInterval(() => void request(), 600);
-    return () => clearInterval(timer);
+    const refresh = () => {
+      if (!document.hidden) void request();
+    };
+    const timer = setInterval(refresh, process.env.NEXT_PUBLIC_RAFT_DEMO === "1" ? 1000 : 600);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [cluster?.Live, request]);
   useEffect(() => {
     if (!running || cluster?.Live) return;

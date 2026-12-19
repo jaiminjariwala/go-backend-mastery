@@ -1,11 +1,22 @@
-FROM node:22-alpine AS build
+FROM node:22-alpine AS sources
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ARG RAFT_API_ORIGIN=http://raft-router:8084
 ENV RAFT_API_ORIGIN=$RAFT_API_ORIGIN NEXT_TELEMETRY_DISABLED=1
+FROM sources AS build
 RUN npm run build
+
+# The public console is a static build. Only the session gateway handles API calls.
+FROM sources AS demo-build
+ENV NEXT_PUBLIC_RAFT_DEMO=1
+RUN npm run build && chmod -R a+rX public
+
+FROM scratch AS public-site
+COPY --from=demo-build /app/public/ /
+COPY --from=demo-build /app/.next/server/app/index.html /index.html
+COPY --from=demo-build /app/.next/static/ /_next/static/
 
 FROM node:22-alpine AS runtime
 WORKDIR /app

@@ -1,0 +1,57 @@
+name: raft-public
+services:
+  sessions:
+    image: raft-oracle-controller:latest
+    pull_policy: never
+    entrypoint: ["/guest"]
+    init: true
+    restart: unless-stopped
+    networks: [isolated]
+    volumes:
+      - ./guest:/guest:ro
+    tmpfs:
+      - /tmp:size=100m,mode=1777,nosuid,nodev,noexec
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 360m
+    memswap_limit: 480m
+    cpus: 0.75
+    pids_limit: 240
+    environment:
+      GOMAXPROCS: "1"
+    logging:
+      options:
+        max-size: 2m
+        max-file: "2"
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [sessions]
+    networks: [default, isolated]
+    ports: ["443:443/tcp"]
+    environment:
+      DEMO_HOST: ${DEMO_HOST:?Set the public DNS name}
+      GOMAXPROCS: "1"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv:ro
+      - certificates:/data
+      - config:/config
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    logging:
+      options:
+        max-size: 2m
+        max-file: "2"
+
+networks:
+  isolated:
+    internal: true
+volumes:
+  certificates:
+  config:
