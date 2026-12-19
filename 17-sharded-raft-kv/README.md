@@ -2,9 +2,9 @@
 
 This Go key-value store splits data across two shards. Each shard runs three replicas and elects its own leader.
 
-[Try the live demo](https://raft.193-122-230-228.sslip.io/) · [How it runs on Oracle](deploy/oracle/public/README.md)
+[Try the live demo](https://raft.193-122-230-228.sslip.io/) · [Explore Concepts](https://jaiminjariwala.netlify.app/raft-concepts) · [Oracle setup](deploy/oracle/public/README.md)
 
-Each browser gets a temporary cluster for up to 10 minutes. Stop a leader, delete a key or try a network split. Other visitors keep their own rows.
+Three visitors can run separate clusters at once, for up to ten minutes each. Stop a leader or delete a key and the other clusters keep running. The interactive lessons work without reserving a cluster.
 
 [Run locally](#run-locally) · [Architecture](#architecture) · [Test results](#failure-tests-and-benchmarks) · [Kubernetes](deploy/kubernetes/README.md)
 
@@ -66,6 +66,17 @@ To try this without changing live data, open **Concepts → Network split**. Rec
 
 ## Architecture
 
+Netlify hosts the portfolio and the interactive lessons. The live console connects directly to a single Oracle Cloud machine. Each live session gets its own controller and six database processes.
+
+<p align="center">
+  <img src="docs/screenshots/system-architecture.jpg" width="660" alt="Netlify serves static lessons. Caddy on Oracle forwards API requests to a session gateway. Each of three visitors has two shards with three replicas each." />
+</p>
+
+[See all 11 Oracle setup screens](https://jaiminjariwala.netlify.app/sharded-raft-kv#oracle) · [Why three sessions?](deploy/oracle/public/README.md#visitor-limits) · [Docker test and results](deploy/oracle/public/README.md#local-visitor-test)
+
+<details>
+<summary>Follow a request through one cluster</summary>
+
 The controller uses the key to pick a shard. Key `101` always goes to Shard 2, even when you change the value.
 
 In the public demo, Caddy receives the HTTPS request. A session cookie routes it to your own Go controller. Each write takes one of the two paths below.
@@ -76,9 +87,11 @@ In the public demo, Caddy receives the HTTPS request. A session cookie routes it
 
 Each shard needs two servers to confirm a write. If Shard 2 loses two servers, Shard 1 can still serve its keys.
 
+</details>
+
 ### Follow a write
 
-The 12 lessons in **Concepts** use sample data. Open **Agreement** and pause at step 2.
+The lessons in **Concepts** use sample data. Open **Agreement** and pause at step 2.
 
 The leader has saved `Maya Chen` in its log. Why do all three tables still show `Maya`?
 
