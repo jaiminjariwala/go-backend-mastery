@@ -1,6 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "motion/react";
+import { RequestFlow } from "./request-flow";
 import { PillButtons } from "./pill-buttons";
 import { useEffect, useMemo, useState } from "react";
 import { BenchmarkResults } from "./benchmark-results";
@@ -118,6 +119,12 @@ export function RaftConsole() {
           <PillButtons items={views} value={view} onSelect={setView} />
         </nav>
       </header>
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 text-sm text-gray-600">
+        {process.env.NEXT_PUBLIC_RAFT_DEMO === "1" && (
+          <p className="mr-auto">Temporary cluster · 10 min max · Use sample data only</p>
+        )}
+        <RequestFlow />
+      </div>
       {view === "tests" && <FailureLab />}
       {view === "benchmarks" && <BenchmarkResults />}
       {view === "concepts" && <VisualConcepts lastKey={exchange?.Key} />}

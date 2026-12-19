@@ -2,7 +2,9 @@
 
 This Go key-value store splits data across two shards. Each shard runs three replicas and elects its own leader.
 
-Try saving a row in the browser, stopping the leader, and reading the same row from its replacement.
+[Try the live demo](https://raft.193-122-230-228.sslip.io/) · [How it runs on Oracle](deploy/oracle/public/README.md)
+
+Each browser gets a temporary cluster for up to 10 minutes. Stop a leader, delete a key or try a network split. Other visitors keep their own rows.
 
 [Run locally](#run-locally) · [Architecture](#architecture) · [Test results](#failure-tests-and-benchmarks) · [Kubernetes](deploy/kubernetes/README.md)
 
@@ -66,21 +68,11 @@ To try this without changing live data, open **Concepts → Network split**. Rec
 
 The controller uses the key to pick a shard. Key `101` always goes to Shard 2, even when you change the value.
 
-```mermaid
-flowchart LR
-    B[Next.js console] -->|HTTP| C[Go controller]
-    C --> H{Hash the key}
-    H -->|Key 102 via gRPC| A
-    H -->|Key 101 via gRPC| D
-    subgraph S1[Shard 1]
-        A[Leader] <--> A2[Follower]
-        A <--> A3[Follower]
-    end
-    subgraph S2[Shard 2]
-        D[Leader] <--> D2[Follower]
-        D <--> D3[Follower]
-    end
-```
+In the public demo, Caddy receives the HTTPS request. A session cookie routes it to your own Go controller. Each write takes one of the two paths below.
+
+<p align="center">
+  <img src="web/public/raft-flow.svg" width="560" alt="Requests pass through Caddy to an isolated session. The controller routes key 102 to Shard 1 or 101 to Shard 2. The leader and either follower can commit the write." />
+</p>
 
 Each shard needs two servers to confirm a write. If Shard 2 loses two servers, Shard 1 can still serve its keys.
 

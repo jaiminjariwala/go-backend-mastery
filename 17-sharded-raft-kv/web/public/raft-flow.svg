@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="672" viewBox="0 0 560 672" font-family="Arial,sans-serif" font-size="15" text-anchor="middle" fill="#1e2631" role="img" aria-labelledby="raft-flow-title">
+  <title id="raft-flow-title">A browser sends a write over HTTPS. A session has a Go controller and two shards. One shard commits the write on two of its three servers and replies.</title>
+  <defs><marker id="raft-tip" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#838b98"/></marker></defs>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      svg:root > g { animation: appear .32s ease-out var(--at) backwards }
+      svg:root > path { animation: draw var(--duration) ease-in-out var(--at) backwards }
+    }
+    @keyframes appear { from { opacity: 0; transform: translateY(3px) } }
+    @keyframes draw { from { stroke-dasharray: var(--length); stroke-dashoffset: var(--length); stroke: #408afa; marker-end:none } to { stroke-dasharray: var(--length); stroke-dashoffset:0; stroke: #408afa; marker-end:none } }
+  </style>
+  <rect width="560" height="672" fill="white"/>
+  <path d="M270 54V98" style="--at:240ms;--duration:320ms;--length:44" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M270 136V172" style="--at:750ms;--duration:320ms;--length:36" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M270 210V246" style="--at:1220ms;--duration:320ms;--length:36" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M233 284V300Q233 308 225 308H149Q141 308 141 316V350" style="--at:1750ms;--duration:475ms;--length:148" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M307 284V300Q307 308 315 308H391Q399 308 399 316V350" style="--at:1750ms;--duration:475ms;--length:148" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M119 388v17q0 8-8 8h-30q-8 0-8 8v23" style="--at:2440ms;--duration:390ms;--length:100" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M163 388v17q0 8 8 8h30q8 0 8 8v23" style="--at:2440ms;--duration:390ms;--length:100" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M73 482v15q0 8 8 8h35q8 0 8 8v15" style="--at:3080ms;--duration:370ms;--length:99" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M209 482v15q0 8-8 8h-35q-8 0-8 8v15" style="--at:3080ms;--duration:370ms;--length:99" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M377 388v17q0 8-8 8h-30q-8 0-8 8v23" style="--at:2440ms;--duration:390ms;--length:100" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M421 388v17q0 8 8 8h30q8 0 8 8v23" style="--at:2440ms;--duration:390ms;--length:100" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M331 482v15q0 8 8 8h35q8 0 8 8v15" style="--at:3080ms;--duration:370ms;--length:99" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M467 482v15q0 8-8 8h-35q-8 0-8 8v15" style="--at:3080ms;--duration:370ms;--length:99" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M141 566v16q0 8 8 8h94q8 0 8 8v18" style="--at:3700ms;--duration:460ms;--length:168" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M399 566v16q0 8-8 8h-94q-8 0-8 8v18" style="--at:3700ms;--duration:460ms;--length:168" fill="none" stroke="#838b98" stroke-width="1.25" marker-end="url(#raft-tip)"/>
+  <path d="M355 636H536Q544 636 544 628V86Q544 78 536 78H388Q380 78 380 70V36H350" style="--at:4370ms;--duration:1100ms;--length:980" fill="none" stroke="#408afa" stroke-width="1.25" marker-end="url(#raft-tip)" stroke-dasharray="5 5"/>
+  <g style="--at:0ms"><rect x="192" y="18" width="156" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="270" y="41">Your browser</text></g>
+  <g style="--at:320ms"><text x="334" y="81" font-size="13" fill="#526071">HTTPS</text></g>
+  <g style="--at:535ms"><rect x="192" y="100" width="156" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="270" y="123">Caddy</text></g>
+  <g style="--at:1040ms"><rect x="174" y="174" width="192" height="36" rx="9" fill="#cae7ff" stroke="#b8d5eb"/><text x="270" y="197">Your demo session</text></g>
+  <g style="--at:1510ms"><rect x="174" y="248" width="192" height="36" rx="9" fill="#add9ff" stroke="#9ac8ee"/><text x="270" y="271">Go controller</text></g>
+  <g style="--at:2040ms"><text x="207" y="335" font-size="13" fill="#526071">Key 102 · gRPC</text></g>
+  <g style="--at:2040ms"><text x="333" y="335" font-size="13" fill="#526071">Key 101 · gRPC</text></g>
+  <g style="--at:2190ms"><rect x="53" y="352" width="176" height="36" rx="9" fill="#e0f1ff" stroke="#c8dbe9"/><text x="141" y="375">Shard 1 leader</text></g>
+  <g style="--at:2780ms"><rect x="18" y="446" width="110" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="73" y="469">Follower</text></g>
+  <g style="--at:2780ms"><rect x="154" y="446" width="110" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="209" y="469">Follower</text></g>
+  <g style="--at:3420ms"><rect x="53" y="530" width="176" height="36" rx="9" fill="#e0f1ff" stroke="#c8dbe9"/><text x="141" y="553">2 of 3 recorded</text></g>
+  <g style="--at:2190ms"><rect x="311" y="352" width="176" height="36" rx="9" fill="#e0f1ff" stroke="#c8dbe9"/><text x="399" y="375">Shard 2 leader</text></g>
+  <g style="--at:2780ms"><rect x="276" y="446" width="110" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="331" y="469">Follower</text></g>
+  <g style="--at:2780ms"><rect x="412" y="446" width="110" height="36" rx="9" fill="#fff" stroke="#dce0e5"/><text x="467" y="469">Follower</text></g>
+  <g style="--at:3420ms"><rect x="311" y="530" width="176" height="36" rx="9" fill="#e0f1ff" stroke="#c8dbe9"/><text x="399" y="553">2 of 3 recorded</text></g>
+  <g style="--at:4110ms"><rect x="185" y="618" width="170" height="36" rx="9" fill="#add9ff" stroke="#9ac8ee"/><text x="270" y="641">Write committed</text></g>
+  <g style="--at:4520ms"><text x="534" y="345" font-size="13" fill="#175aa6" transform="rotate(-90 534 345)">Reply via Caddy</text></g>
+</svg>
