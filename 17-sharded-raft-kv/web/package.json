@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 8083",
     "build": "next build",
+    "build:concepts": "node scripts/concepts.mjs",
     "start": "next start --hostname 127.0.0.1 --port 8083",
     "typecheck": "tsc --noEmit"
   },
@@ -20,6 +21,8 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "postcss": "^8.5.35",
     "tailwindcss": "4.3.4",
     "typescript": "5.9.3"
   }
