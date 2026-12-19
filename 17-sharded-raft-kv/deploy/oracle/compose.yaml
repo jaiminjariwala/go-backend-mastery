@@ -1,0 +1,54 @@
+name: raft-oracle
+
+services:
+  web:
+    build:
+      context: ../../web
+      args:
+        RAFT_API_ORIGIN: http://127.0.0.1:8084
+    ports:
+      - "127.0.0.1:${RAFT_WEB_PORT:-8083}:3000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Stopping a replica in the UI is a valid experiment.
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/api/shards')
+          .then(r => r.json())
+          .then(body => process.exit(body.Shards?.length === 2 ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 30s
+      start_period: 30s
+      start_interval: 3s
+      timeout: 8s
+      retries: 3
+
+  controller:
+    build:
+      context: ../../..
+      dockerfile: 17-sharded-raft-kv/deploy/Dockerfile
+    # The supervisor and its six child processes listen only on loopback.
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_started
+        restart: true
+    command: ["-mode=sharded", "-data-dir=/data"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - raft-data:/data
+    # Seeded failure tests and replay downloads use temporary files.
+    tmpfs:
+      - /tmp:size=256m,mode=1777,nosuid,nodev,noexec
+
+volumes:
+  raft-data:
