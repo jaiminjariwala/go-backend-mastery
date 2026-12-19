@@ -1,14 +1,14 @@
-import { VisualConcepts } from "@/components/visual-concepts";
 import { DemoSession } from "@/components/demo-session";
 import { RaftConsole } from "@/components/raft-console";
 
 // Local development and configured deployments connect to the Go backend.
 // Standalone concept previews can still build without a running database.
-export default function Page() {
+export default async function Page() {
   if (process.env.NEXT_PUBLIC_RAFT_DEMO === "1")
     return <DemoSession><RaftConsole /></DemoSession>;
   if (process.env.NODE_ENV === "development" || process.env.RAFT_API_ORIGIN)
     return <RaftConsole />;
+  const { VisualConcepts } = await import("@/components/visual-concepts");
   return (
     <main className="mx-auto max-w-270 px-5 pb-10 pt-9 font-sans sm:px-8 sm:pt-12">
       <header>

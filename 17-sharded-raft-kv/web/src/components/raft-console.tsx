@@ -1,13 +1,13 @@
 "use client";
 
 import { useReducedMotion } from "motion/react";
-import { RequestFlow } from "./request-flow";
+import { conceptsURL } from "@/lib/concepts";
 import { PillButtons } from "./pill-buttons";
 import { useEffect, useMemo, useState } from "react";
 import { BenchmarkResults } from "./benchmark-results";
 import { KubernetesRecovery } from "./kubernetes-recovery";
 import { FailureLab } from "./failure-lab";
-import { VisualConcepts } from "./visual-concepts";
+import dynamic from "next/dynamic";
 import { DisclosureSummary } from "./disclosure-summary";
 import { Chevron } from "./chevron";
 import { NetworkCanvas } from "./network-canvas";
@@ -15,11 +15,15 @@ import { useOperationPlayback } from "@/lib/use-operation-playback";
 import { DatabaseTable, observeShard, OperationResult } from "./shard-overview";
 import { useCluster } from "@/lib/use-cluster";
 
+const Lessons = process.env.NEXT_PUBLIC_RAFT_DEMO === "1"
+  ? null
+  : dynamic(() => import("./visual-concepts").then(module => module.VisualConcepts));
+
 const views = [
   ["live", "Live cluster"],
-  ["concepts", "Concepts"],
   ["tests", "Failure tests"],
   ["benchmarks", "Benchmarks"],
+  ["concepts", "Concepts"],
 ] as const;
 
 const practiceRows = [
@@ -116,18 +120,21 @@ export function RaftConsole() {
       <header className="console-header">
         <h1>Sharded Distributed Database with Raft Consensus</h1>
         <nav className="project-tabs" aria-label="Project views">
-          <PillButtons items={views} value={view} onSelect={setView} />
+          <PillButtons items={views} value={view} onSelect={next => {
+            if (next === "concepts" && !Lessons) {
+              window.location.assign(conceptsURL);
+              return;
+            }
+            setView(next);
+          }} />
         </nav>
       </header>
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 text-sm text-gray-600">
-        {process.env.NEXT_PUBLIC_RAFT_DEMO === "1" && (
-          <p className="mr-auto">Temporary cluster · 10 min max · Use sample data only</p>
-        )}
-        <RequestFlow />
-      </div>
+      {process.env.NEXT_PUBLIC_RAFT_DEMO === "1" && (
+        <p className="mt-4 text-sm text-gray-600">Temporary cluster · 10 min max · Use sample data only</p>
+      )}
       {view === "tests" && <FailureLab />}
       {view === "benchmarks" && <BenchmarkResults />}
-      {view === "concepts" && <VisualConcepts lastKey={exchange?.Key} />}
+      {view === "concepts" && Lessons && <Lessons lastKey={exchange?.Key} />}
       {view === "live" && (
         <>
           <div className={sharded ? "database-workspace" : undefined}>

@@ -1,3 +1,26 @@
+/* Keep the last two links together as the navigation goes from two rows to three. */
+@media (width < 62rem) {
+  .concept-nav { max-width: 46rem; }
+}
+@media (62rem <= width < 67rem) {
+  .concept-nav > :is(button, a) { padding-inline: calc(7vw - 59px); }
+}
+
+@keyframes draw-short-arrow {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  a:is(:hover, :focus-visible) .short-arrow path {
+    stroke-dasharray: 1;
+    animation: draw-short-arrow 240ms ease-out both;
+  }
+  a:is(:hover, :focus-visible) .short-arrow path:last-child {
+    animation-duration: 150ms;
+    animation-delay: 180ms;
+  }
+}
+
 .concept-visual {
   --device: clamp(74px, 9cqi, 88px);
   position: relative;

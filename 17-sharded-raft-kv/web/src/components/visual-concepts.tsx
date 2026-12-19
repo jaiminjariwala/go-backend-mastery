@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { architectureURL } from "@/lib/concepts";
 import { shardOwner } from "@/lib/shard-owner";
 import { HashLesson, VotingExample } from "./routing-lessons";
+import { RequestFlow } from "./request-flow";
+import { ShortArrow } from "./short-arrow";
 import { Chevron } from "./chevron";
 import { LessonHeader, type LessonMessage } from "./lesson-header";
 import { PlaybackIcon } from "./playback-icon";
@@ -22,7 +25,9 @@ const topics = [
   ["snapshots", "Snapshots"],
   ["grpc", "gRPC"],
   ["kubernetes", "Kubernetes"],
+  ["request-flow", "Request flow"],
 ] as const;
+const architectureLabel = `${topics.length + 1}. System architecture`;
 const names = ["Maya", "Noah", "Ava", "Leo", "Ivy"];
 const colors = ["#9a83e7", "#5078ed", "#9a83e7", "#56b77a", "#1caaa8"];
 type Row = { id: string; name: string; color: string };
@@ -39,11 +44,22 @@ const button = "pill-button primary";
 // These scenes are illustrations, not fabricated observations of live servers.
 // Each action changes only its scene; no database request is sent.
 export function VisualConcepts({ lastKey }: { lastKey?: string }) {
-  const [topicIndex, setTopicIndex] = useState(0);
+  const [topicIndex, setTopicIndex] = useState(() =>
+    process.env.NEXT_PUBLIC_LESSON_ASSETS && typeof window !== "undefined"
+      ? Math.max(0, topics.findIndex(([id]) => "#" + id === window.location.hash))
+      : 0,
+  );
   const [topic, title] = topics[topicIndex];
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState("101");
   const changeTopic = (index: number) => {
+    if (index === topics.length) {
+      window.location.assign(architectureURL);
+      return;
+    }
+    if (process.env.NEXT_PUBLIC_LESSON_ASSETS) {
+      history.replaceState(null, "", "#" + topics[index][0]);
+    }
     setTopicIndex(index);
     setStep(0);
   };
@@ -60,7 +76,9 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   let controls: React.ReactNode = null;
 
   const routing = topic === "hashing" || topic === "votes";
-  if (routing) {
+  if (topic === "request-flow") {
+    diagram = <RequestFlow />;
+  } else if (routing) {
     diagram = topic === "hashing"
       ? <HashLesson title={title} initialKey={lastKey || "Maya"} />
       : <VotingExample title={title} />;
@@ -295,7 +313,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     ) : (
       <div className="concept-pair">
         <figure>
-          <img className="concept-device" src="/client-computer.png" alt="" />
+          <img className="concept-device" src={`${process.env.NEXT_PUBLIC_LESSON_ASSETS || ""}/client-computer.webp`} alt="" />
           <figcaption>Browser</figcaption>
           <p>{step === 1 ? "Read row 101" : "Save Maya Chen to row 101"}</p>
           <p className="concept-result" data-warning={step === 2}>
@@ -324,13 +342,13 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     diagram = (
       <div className="grpc-route">
         <figure>
-          <img className="concept-device" src="/client-computer.png" alt="" />
+          <img className="concept-device" src={`${process.env.NEXT_PUBLIC_LESSON_ASSETS || ""}/client-computer.webp`} alt="" />
           <figcaption>Browser</figcaption>
           <p>Save row 101</p>
         </figure>
         <Arrow label="HTTP" />
         <figure>
-          <img className="concept-device" src="/route-controller.webp" alt="" />
+          <img className="concept-device" src={`${process.env.NEXT_PUBLIC_LESSON_ASSETS || ""}/route-controller.webp`} alt="" />
           <figcaption>Go controller</figcaption>
           <p>Find the shard</p>
         </figure>
@@ -398,7 +416,7 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   return (
     <section className="mt-7" aria-label="Visual database concepts">
       <nav
-        className="mx-auto mb-6 flex max-w-[850px] flex-wrap justify-center gap-2"
+        className="concept-nav mx-auto mb-6 flex flex-wrap justify-center gap-2"
         aria-label="Concepts"
       >
         <div className="grid w-full max-w-sm grid-cols-[38px_minmax(0,1fr)_38px] gap-2 sm:hidden">
@@ -412,11 +430,12 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
               onChange={e => changeTopic(Number(e.target.value))}
               className="h-[38px] w-full appearance-none rounded-full bg-brand pr-8 pl-4 text-sm text-white">
               {topics.map(([id, name], i) => <option key={id} value={i}>{i + 1}. {name}</option>)}
+              <option value={topics.length}>{architectureLabel}</option>
             </select>
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-white"><Chevron /></span>
           </label>
-          <button type="button" aria-label="Next concept" disabled={topicIndex === topics.length - 1}
-            className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
+          <button type="button" aria-label={topicIndex === topics.length - 1 ? architectureLabel : "Next concept"}
+            className="grid place-items-center rounded-full border border-gray-200"
             onClick={() => changeTopic(topicIndex + 1)}>
             <span className="-rotate-90"><Chevron /></span>
           </button>
@@ -431,9 +450,13 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
             {i + 1}. {name}
           </button>
         ))}
+        <a href={architectureURL}
+          className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm text-gray-500 no-underline hover:text-brand focus-visible:text-brand sm:inline-flex">
+          {architectureLabel} <ShortArrow />
+        </a>
       </nav>
       <div key={topic} className="concept-scene route-lessons">
-        {routing || topic === "agreement" ? diagram : (
+        {routing || topic === "agreement" || topic === "request-flow" ? diagram : (
           <>
             <LessonHeader title={title} messages={messages} current={topic === "grpc" ? 0 : step}>
               {controls}

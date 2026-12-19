@@ -1,5 +1,6 @@
 "use client";
 
+import { conceptsURL } from "@/lib/concepts";
 import { useEffect, useState, type ReactNode } from "react";
 
 // Mount the regular console only after its dedicated cluster is ready.
@@ -48,6 +49,7 @@ export function DemoSession({ children }: { children: ReactNode }) {
       {status && (
         <button className="pill-button primary" onClick={() => location.reload()}>Try again</button>
       )}
+      <p className="mt-5"><a href={conceptsURL} className="underline underline-offset-4">Explore Concepts without a cluster</a></p>
     </main>
   );
 }
