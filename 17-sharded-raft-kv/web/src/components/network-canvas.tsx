@@ -443,7 +443,7 @@ export function NetworkCanvas({
           <div className="client-node">
             <div ref={client}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/client-computer.png" alt="Client computer" className="w-full" />
+              <img src="/client-computer.webp" width={384} height={384} alt="Client computer" className="w-full" />
             </div>
             <p>Your browser</p>
             {sharded && delivered && receipt && (

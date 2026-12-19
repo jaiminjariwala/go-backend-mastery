@@ -8,7 +8,7 @@ export function ReplicaArtwork({ compact = false }: { compact?: boolean }) {
       role="img"
       aria-label={compact ? "Server replica" : "Rack server"}
     >
-      <image href="/server-rack.png" width="1312" height="1199" />
+      <image href={`${process.env.NEXT_PUBLIC_LESSON_ASSETS || ""}/server-rack.webp`} width="1312" height="1199" />
     </svg>
   );
 }
