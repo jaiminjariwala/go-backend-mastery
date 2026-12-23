@@ -148,7 +148,8 @@ export function RaftConsole({ sessionReady = true, sessionError = "" }: {
       {view === "tests" && !sessionError && (sessionReady
         ? <FailureLab />
         : <p role="status" className="mt-8 text-sm text-gray-600">Preparing your test session…</p>)}
-      {view === "benchmarks" && <BenchmarkResults />}
+      {view === "benchmarks" && <BenchmarkResults ready={demo && sessionReady && !sessionError}
+        unavailable={demo ? sessionError : "Use the demo gateway for interactive runs, or run the local command below."} />}
       {view === "concepts" && Lessons && <Lessons lastKey={exchange?.Key} />}
       {view === "live" && !sessionError && (
         <>

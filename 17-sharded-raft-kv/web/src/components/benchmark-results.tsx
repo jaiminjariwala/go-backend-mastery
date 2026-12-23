@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { conceptsURL } from "@/lib/concepts";
 import sample from "../../public/benchmarks/local-validation.json";
 import { DisclosureSummary } from "./disclosure-summary";
-import { PillButtons } from "./pill-buttons";
 import "./benchmark-results.css";
 
 type Result = Omit<(typeof sample.Cases)[number], "Statuses">;
@@ -15,10 +15,10 @@ type Report = Omit<typeof sample, "Cases" | "MeasuredOn" | "RunNote"> & {
 
 const command = "go run ./17-sharded-raft-kv -mode=benchmark -operations=500 -workers=8";
 const metrics = {
-  Throughput: "Successful writes per second",
-  Latency: "95th percentile write latency",
-  Errors: "Requests without confirmation",
-  Recovery: "Recovery time on the affected shard",
+  Throughput: "How many writes finish each second?",
+  Latency: "How long does one save take?",
+  Errors: "How many writes go unconfirmed?",
+  Recovery: "How soon can we save again after a failure?",
 };
 type Metric = keyof typeof metrics;
 const scenarios: Record<string, string> = {
@@ -29,6 +29,9 @@ const scenarios: Record<string, string> = {
 const num = (n: number, digits = 0) => n.toLocaleString("en-US", {maximumFractionDigits: digits});
 const shards = (n: number) => n === 1 ? "1 shard" : `${n} shards`;
 const scenario = (item: Result) => scenarios[item.Scenario] || item.Scenario;
+
+const caseTitle = (item: Result) => item.Scenario === "normal"
+  ? `${item.Shards} healthy ${item.Shards === 1 ? "shard" : "shards"}` : scenario(item);
 
 function readReport(text: string): Report {
   const data = JSON.parse(text);
@@ -46,10 +49,10 @@ function readReport(text: string): Report {
   return data;
 }
 
-function measure(item: Result, metric: Metric) {
+function measure(item: Result, metric: Metric, rank: number) {
   switch (metric) {
     case "Throughput": return item.SuccessfulOpsPerSecond;
-    case "Latency": return item.Successes ? item.P95MS : null;
+    case "Latency": return item.Successes ? item[percentileKeys[rank]] : null;
     case "Errors": return item.Errors;
     case "Recovery": return item.Scenario === "normal" || item.FirstAffectedSuccessAfterFaultMS < 0
       ? null : item.FirstAffectedSuccessAfterFaultMS / 1000;
@@ -57,37 +60,37 @@ function measure(item: Result, metric: Metric) {
 }
 
 function display(item: Result, metric: Metric, v: number | null) {
-  if (v == null) return metric === "Latency" ? "No writes" : item.Scenario === "normal" ? "No fault" : "Unobserved";
+  if (v == null) return metric === "Latency" ? "No saves" : item.Scenario === "normal" ? "No fault" : "Not seen";
   if (metric === "Recovery") return `${num(v, 2)} s`;
   if (metric === "Latency") return `${num(v, 1)} ms`;
   if (metric === "Errors") return `${num(v)} / ${num(item.Attempts)}`;
   return num(v, 2);
 }
 
-function scaleFor(values: (number | null)[], count: boolean) {
-  const max = Math.max(...values.map(value => value ?? 0));
-  if (!max) return { limit: 1, ticks: [0] };
+const metricNames = Object.keys(metrics) as Metric[];
+const percentileKeys = ["P50MS", "P95MS", "P99MS"] as const;
+const percent = [50, 95, 99];
 
-  // Round up to a readable interval, with whole ticks for request counts.
-  const interval = max / 6;
-  const unit = 10 ** Math.floor(Math.log10(interval));
-  const step = [1, 2, 2.5, 5, 10].map(n => n * unit)
-    .find(n => n >= interval && (!count || Number.isInteger(n))) ?? 1;
-  const divisions = Math.ceil(max / step);
-  return {
-    limit: step * divisions,
-    ticks: Array.from({ length: divisions + 1 }, (_, i) => step * i),
-  };
+function LessonLink({ metric, question = false }: { metric: Metric; question?: boolean }) {
+  return (
+    <a className="bench-learn" href={`${conceptsURL}/#${metric.toLowerCase()}`}
+      target="_blank" rel="noopener" aria-label={`Learn about ${metric} in Concepts (opens a new tab)`}>
+      {question && <strong>{metric}</strong>}
+      <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.35">
+        <circle cx="9" cy="9" r="7.2"/><path d="M9 8v4" strokeLinecap="round"/><circle cx="9" cy="5.5" r=".85" fill="currentColor" stroke="none"/>
+      </svg>
+      {question && <span>{metrics[metric]}</span>}
+    </a>
+  );
 }
-
-const metricButtons = (Object.keys(metrics) as Metric[]).map(name => [name, name] as const);
 
 function Comparison({ cases }: { cases: Result[] }) {
   const [metric, setMetric] = useState<Metric>("Throughput");
+  const [rank, setRank] = useState(1);
   const [index, select] = useState(Math.max(0, cases.findIndex(c => c.Shards === 2 && c.Scenario === "normal")));
   const current = cases[index];
-  const values = cases.map(c => measure(c, metric));
-  const { limit, ticks } = scaleFor(values, metric === "Errors");
+  const values = cases.map(c => measure(c, metric, rank));
+  const limit = values.reduce<number>((max, v) => Math.max(max, v ?? 0), 0) || 1;
   const normal = current.Scenario === "normal";
   const baseline = cases.find(c => c.Scenario === "normal" && c.Shards === (normal ? 1 : current.Shards) &&
     c.Concurrency === current.Concurrency && c.Attempts === current.Attempts);
@@ -103,145 +106,229 @@ function Comparison({ cases }: { cases: Result[] }) {
     }
   }
 
-  function takeaway() {
-    if (metric === "Recovery") {
-      if (normal) return "No fault was introduced in this test.";
-      if (values[index] == null) return "No further write was confirmed on the affected shard during this test.";
-      return current.Scenario === "leader-killed"
-        ? "Time until Shard 1 confirmed another write after its leader stopped."
-        : "Time until Shard 1 confirmed another write after its leader lost contact with its peers.";
-    }
-    if (metric === "Latency") return current.Successes
-      ? "95% of successful writes finished within this time."
-      : "There were no successful writes to time.";
-    if (metric === "Errors") return current.Errors
-      ? "These requests returned errors. Their writes may still have committed."
-      : "Every request received a successful response.";
-    if (change !== null && Math.abs(change) >= .05) {
-      const comparison = normal ? "with one shard" : "in the healthy run with the same shard count";
-      return `${num(Math.abs(change), 1)}% ${change > 0 ? "more" : "fewer"} writes per second than ${comparison}.`;
-    }
-    return `${num(current.Successes)} writes succeeded in ${num(current.Seconds, 2)} seconds.`;
-  }
-
   const value = values[index];
-  const higherIsBetter = metric === "Throughput";
-  const unit = { Throughput: "writes/s", Latency: "ms", Recovery: "s", Errors: `of ${num(current.Attempts)} requests` }[metric];
+  const unit = { Throughput: "writes/s", Latency: "ms", Recovery: "s", Errors: `of ${num(current.Attempts)} writes` }[metric];
+  const label = {
+    Throughput: "Confirmed writes per second",
+    Latency: rank === 0 ? "Median wait in milliseconds" : `p${percent[rank]} wait in milliseconds`,
+    Errors: "Unconfirmed writes out of all attempts",
+    Recovery: "Seconds until the next confirmed write",
+  }[metric];
+  const fault = current.Scenario === "leader-killed"
+    ? "The test stopped the leader of Shard 1."
+    : "The test disconnected the leader of Shard 1 from its two peers.";
+  const confirmed = current.Errors || current.Attempts === 1
+    ? `${num(current.Successes)} of ${num(current.Attempts)} writes`
+    : `all ${num(current.Attempts)} writes`;
+
   return (
     <div className="bench-chart">
-      <div className="bench-heading">
-        <div className="bench-metric">
-          <h3 key={metric}>{metrics[metric]}</h3>
-          <span className="bench-direction">
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" transform={higherIsBetter ? undefined : "rotate(180 8 8)"}
-                stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {higherIsBetter ? "Higher is better" : "Lower is better"}
-          </span>
-        </div>
-        <div className="project-tabs" role="group" aria-label="Compare by">
-          <PillButtons items={metricButtons} value={metric} onSelect={chooseMetric} />
-        </div>
+      <div className="bench-tabs" role="group" aria-label="Compare by">
+        {metricNames.map(name => (
+          <button key={name} aria-pressed={metric === name} onClick={() => chooseMetric(name)}>{name}</button>
+        ))}
       </div>
       <div className="bench-comparison">
-        <div className="bench-scroll">
-          <div className="bench-plot" role="group" aria-label={metrics[metric]}>
-            <div className="bench-axis" aria-hidden="true">
-              {ticks.map(n => (
-                <span key={n} style={{bottom: `${100 * n / limit}%`}}><span>{num(n, 3)}</span></span>
-              ))}
-            </div>
+        <div>
+          <div className="bench-metric">
+            <h3>{metrics[metric]}</h3>
+            <LessonLink metric={metric} />
+          </div>
+          <p className="bench-scale">{label} · {metric === "Throughput" ? "Higher" : "Lower"} is better</p>
+          <div className="bench-plot" role="group" aria-label={label}>
             {cases.map((c, i) => {
               const v = values[i];
-              const label = display(c, metric, v);
+              const name = display(c, metric, v);
               return (
-                <button key={i} className="bench-case" onClick={() => select(i)} aria-pressed={i === index}
-                  aria-label={`${scenario(c)}, ${shards(c.Shards)}, ${label}`}>
-                  <span className="bench-column" aria-hidden="true" style={{height: `${(v ?? 0) * 100 / limit}%`}}>
-                    <span className="bench-fill" />
-                    <b key={metric} data-missing={v == null} data-empty={v == null || v === 0}>
-                      {metric === "Errors" ? num(c.Errors) : label}
-                    </b>
+                <button key={i} className="bench-case" onClick={() => select(i)} aria-pressed={i === index}>
+                  <span>{caseTitle(c)}</span>
+                  <span className="bench-track" aria-hidden="true">
+                    {v !== null && v > 0 && <span style={{width: `${v * 100 / limit}%`}} />}
                   </span>
-                  <span className="bench-name">{scenario(c)}<small>{shards(c.Shards)}</small></span>
-                  {i === index && (
-                    <span className="bench-selected" aria-hidden="true">
-                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                        <path d="m2 6 2.5 2.5L10 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      Selected
-                    </span>
-                  )}
+                  <strong>{name}</strong>
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none">
+                    <path d="m6 4 4 4-4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </button>
               );
             })}
           </div>
         </div>
-        <div className="bench-summary" key={metric + index} aria-live="polite">
-          <h3>{scenario(current)} · {shards(current.Shards)}</h3>
-          <div className="bench-value">
-            {value == null ? display(current, metric, value) : <>
-              {num(value, metric === "Latency" ? 1 : 2)} <small>{unit}</small>
+        <div className="bench-summary">
+          <div aria-live="polite" aria-atomic="true">
+            <h3>{caseTitle(current)}{!normal && ` · ${shards(current.Shards)}`}</h3>
+            <div className="bench-value">
+              {value == null ? display(current, metric, value) : <>
+                {num(value, metric === "Latency" ? 1 : 2)} <small>{unit}</small>
+              </>}
+            </div>
+            {metric === "Throughput" && <>
+              <p>The database confirmed <strong>{confirmed}</strong> in <strong>{num(current.Seconds, 2)} seconds</strong>.</p>
+              {current.Errors > 0
+                ? <p>{!normal && fault} {num(current.Errors)} {current.Errors === 1 ? "write went" : "writes went"} unconfirmed.</p>
+                : change !== null && Math.abs(change) >= .05
+                  ? <p>That’s <strong>{num(Math.abs(change), 1)}% {change > 0 ? "more" : "fewer"}</strong> writes per second than {normal ? "with one shard" : "in the healthy test with the same number of shards"}.</p>
+                  : !normal ? <p>{fault}</p> : current.Shards === 1 && <p>Every write went to the same shard. Compare this with the two-shard test.</p>}
             </>}
+            {metric === "Latency" && (current.Successes ? <>
+              <p><strong>{num(Math.ceil(current.Successes * percent[rank] / 100))} of {num(current.Successes)}</strong> confirmed writes finished within this time.</p>
+              <p>{rank === 0 ? "The median shows a typical wait." : rank === 1
+                ? "The slowest 5% can take longer. The median can hide those delays."
+                : current.Successes < 100 ? "With fewer than 100 saves, p99 is the slowest wait." : "At most 1% took longer. A few slow writes can shift this number."}</p>
+            </> : <p>There were no confirmed writes to time.</p>)}
+            {metric === "Errors" && <>
+              <p>{current.Errors
+                ? "The test client didn’t get confirmation for these writes. Some may still have been saved."
+                : "The test client received confirmation for every write."}</p>
+              {!normal && <p>{fault}</p>}
+            </>}
+            {metric === "Recovery" && <p>{normal ? "No failure occurred, so there’s no recovery time to measure." : value == null
+              ? "Shard 1 didn’t confirm a new write before the test ended. It may have recovered later."
+              : `${fault} This is how long it took Shard 1 to confirm a new write after that.`}</p>}
+            {current.VerifiedWrites < current.Successes && <p role="alert">
+              Only {num(current.VerifiedWrites)} of {num(current.Successes)} confirmed writes could be read back.
+            </p>}
           </div>
-          <p>{takeaway()}</p>
-          <p className="bench-check" data-verified={current.VerifiedWrites === current.Successes}>
-            {current.Successes ? <>{current.VerifiedWrites === current.Successes && "✓ "}{num(current.VerifiedWrites)} of {num(current.Successes)} confirmed writes verified</> : "No confirmed writes to verify"}
-          </p>
-          <dl aria-label="Response time">
-            {([["Median", current.P50MS], ["95th percentile", current.P95MS], ["99th percentile", current.P99MS]] as const).map(([label, v]) => (
-              <div key={label}><dt>{label}</dt><dd>{current.Successes ? <>{num(v, 1)} <small>ms</small></> : "—"}</dd></div>
+          {metric === "Latency" && <div className="bench-options" role="group" aria-label="Choose a percentile">
+            {percent.map((pct, n) => (
+              <button key={pct} aria-pressed={rank === n} onClick={() => setRank(n)}>
+                {n === 0 ? "Median" : `p${pct}`}
+              </button>
             ))}
-          </dl>
+          </div>}
         </div>
       </div>
     </div>
   );
 }
 
-export function BenchmarkResults() {
-  const [report, setReport] = useState<Report>(sample);
-  const [revision, setRevision] = useState(0);
-  const [source, setSource] = useState("");
+type Job = { Running: boolean; Error: string; Report?: Report };
+
+function useBenchmark(ready: boolean) {
+  const [job, setJob] = useState<Job>();
   const [error, setError] = useState("");
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    if (!ready || starting) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const response = await fetch("/api/benchmarks", { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error();
+        const state: Job = await response.json();
+        if (controller.signal.aborted) return;
+        setJob(state);
+        if (state.Running) timer = setTimeout(check, 1500);
+      } catch {
+        if (!controller.signal.aborted) {
+          setJob(undefined);
+          setError("Couldn’t check your run. Reopen Benchmarks to reconnect.");
+        }
+      }
+    }
+    check();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [ready, starting]);
+
+  async function start(Writes: number, Workers: number) {
+    if (!ready || starting || job?.Running) return;
+    setStarting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/benchmarks", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ Writes, Workers }),
+      });
+      if (!res.ok) {
+        setError((await res.text()).trim() || "Couldn’t start a benchmark.");
+        return false;
+      }
+      setJob(await res.json());
+      return true;
+    } catch {
+      setError("Couldn’t reach the benchmark runner. Check your connection.");
+      return false;
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return { job, start, error, setError, running: ready && (starting || job?.Running) };
+}
+
+function Choices({ label, options, value, onChange }: {
+  label: string; options: number[]; value: number; onChange: (value: number) => void;
+}) {
+  return (
+    <div role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="bench-options">
+        {options.map(n => <button key={n} aria-pressed={n === value} onClick={() => onChange(n)}>{n}</button>)}
+      </div>
+    </div>
+  );
+}
+
+export function BenchmarkResults({ ready, unavailable }: { ready: boolean; unavailable: string }) {
+  const { job, start, error, setError, running } = useBenchmark(ready);
+  const [mode, setMode] = useState<"run" | "setup" | "example" | "file">("run");
+  const [upload, setUpload] = useState<{name: string; report: Report; revision: number}>();
+  const [writes, setWrites] = useState(24);
+  const [workers, setWorkers] = useState(4);
   const [copied, setCopied] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const first = report.Cases[0];
-  const uniform = report.Cases.every(c => c.Attempts === first.Attempts && c.Concurrency === first.Concurrency);
+  const report = mode === "example" ? sample : mode === "file" ? upload?.report : mode === "run" ? job?.Report : null;
+  const source = mode === "example" ? "Recorded example" : mode === "file" ? upload?.name : "Your run · Temporary database";
+  const first = report?.Cases[0];
+  const uniform = first && report.Cases.every(c => c.Attempts === first.Attempts && c.Concurrency === first.Concurrency);
   return (
     <section className="bench" aria-label="Write benchmarks">
       <div className="bench-heading bench-intro">
         <div>
-          <h2>How do failures affect writes?</h2>
-          <p>{source || "Recorded local run"}{report.MeasuredOn && ` · ${report.MeasuredOn}`}
-            {uniform && ` · ${num(first.Attempts)} requests per test · ${first.Concurrency} workers`}</p>
+          <h2>{report ? "Benchmark results" : "Can everyone save their place at once?"}</h2>
+          {report ? <p>{source}
+            {uniform && ` · ${num(first.Attempts)} writes per test · ${first.Concurrency} ${first.Concurrency === 1 ? "worker" : "workers"}`}</p>
+            : <p>Imagine thousands of people pausing Netflix at once. Each saved playback position is a write. A benchmark tests how quickly the database can save those positions, even when a server fails.</p>}
         </div>
-        <div className="flex items-center gap-2">
-          {source && <button className="refresh-link" onClick={() => { setReport(sample); setSource(""); setError(""); }}>Reset</button>}
-          <button className="console-button" onClick={() => file.current?.click()}>Open report</button>
-          <input ref={file} type="file" hidden accept="application/json,.json" aria-label="Open a benchmark.json report"
-            onChange={async e => {
-              const selected = e.target.files?.[0];
-              if (!selected) return;
-              e.target.value = "";
-              try {
-                const parsed = readReport(await selected.text());
-                setReport(parsed);
-                setRevision(n => n + 1);
-                setSource(selected.name);
-                setError("");
-              } catch {
-                setError("Choose a valid benchmark.json from the Go runner. The current report is unchanged.");
-              }
-            }} />
-        </div>
+        {report && <div className="bench-actions">
+          {mode !== "example" && <button className="pill-button" onClick={() => setMode("example")}>View example</button>}
+          {mode !== "run" && job?.Report && <button className="pill-button" onClick={() => setMode("run")}>Your run</button>}
+          <button className="pill-button primary" onClick={() => setMode("setup")}>{running ? "Run in progress" : "New benchmark"}</button>
+        </div>}
       </div>
-      {error && <p role="alert" className="text-sm text-amber-800">{error}</p>}
-      <Comparison key={source + revision} cases={report.Cases} />
+      {!report && <div className="bench-setup">
+        <div className="bench-questions">
+          {metricNames.map(metric => <LessonLink key={metric} metric={metric} question />)}
+        </div>
+        <div className="bench-config">
+          <h3>{running ? "Running four tests…" : "Run your own benchmark"}</h3>
+          <p>{running ? "We’re testing four scenarios and reading back each confirmed write. You can explore other tabs while this runs. The test stops after 105 seconds." :
+            "Compare one shard with two, then see what happens when a leader stops or servers lose contact. The test uses a separate database."}</p>
+          {running ? <progress aria-label="Running benchmark" /> : ready ? <>
+            <div className="bench-fields">
+              <Choices label="Writes per test" options={[24, 48]} value={writes} onChange={setWrites} />
+              <Choices label="Parallel workers" options={[1, 2, 4]} value={workers} onChange={setWorkers} />
+            </div>
+            <p className="bench-note">Up to {workers} {workers === 1 ? "write" : "writes"} at once · {writes * 4} total attempts</p>
+          </> : <p>{unavailable || "Connecting to your session…"}</p>}
+          <div className="bench-actions">
+            {ready && !running && <button className="pill-button primary" onClick={async () => {
+              if (await start(writes, workers)) setMode("run");
+            }}>Run benchmark</button>}
+            <button className="pill-button" onClick={() => setMode("example")}>View example</button>
+            {job?.Report && <button className="bench-link" onClick={() => setMode("run")}>Your run</button>}
+          </div>
+        </div>
+      </div>}
+      {(error || (mode === "run" && job?.Error)) && <p role="alert">{error || job?.Error}</p>}
+      {report && <Comparison key={mode + upload?.revision} cases={report.Cases} />}
       <div className="bench-more">
-        <details name="benchmark-info">
+        {report && <details name="benchmark-info">
           <DisclosureSummary>How we measured</DisclosureSummary>
+          <p>Each worker sends one write at a time and waits for a reply before sending another. The clock measures the trip from the test client to the database and back. Your browser connection is outside that measurement.</p>
+          {mode === "run" && <p>This run shared a host with live sessions and used temporary storage. Timing varies with server load.</p>}
+          {report.MeasuredOn && <p>Measured on {report.MeasuredOn}{mode === "example" && " in a local test"}.</p>}
           <p>{report.GoVersion} · {report.OS}/{report.Arch} · {report.LogicalCPUs} logical CPUs</p>
           {report.RunNote && <p>{report.RunNote}</p>}
           <p>{report.Workload}</p>
@@ -257,9 +344,9 @@ export function BenchmarkResults() {
               </tr>)}</tbody>
             </table>
           </div>
-        </details>
+        </details>}
         <details name="benchmark-info">
-          <DisclosureSummary>Run your own benchmark</DisclosureSummary>
+          <DisclosureSummary>Run locally or open a report</DisclosureSummary>
           <p>Run this from the repository root. The test starts temporary servers and prints the report directory when it finishes.</p>
           <div className="bench-command">
             <code>{command.split(" ").map((arg, i) => (
@@ -270,7 +357,26 @@ export function BenchmarkResults() {
               catch { setCopied(false); setError("Select the command to copy it manually."); }
             }}>{copied ? "Copied" : "Copy command"}</button>
           </div>
-          <p>Choose Open report and select benchmark.json from that directory. Your file stays in this browser.</p>
+          <p>Select benchmark.json from that directory. Your file stays in this browser.</p>
+          <div className="bench-actions">
+            <button className="console-button" onClick={() => file.current?.click()}>Open report</button>
+            {report && <a className="bench-link" download="benchmark.json"
+              href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(report, null, 2))}>Download report</a>}
+          </div>
+          <input ref={file} type="file" hidden accept="application/json,.json" aria-label="Open a benchmark.json report"
+            onChange={async e => {
+              const selected = e.target.files?.[0];
+              if (!selected) return;
+              e.target.value = "";
+              try {
+                const parsed = readReport(await selected.text());
+                setUpload(previous => ({ name: selected.name, report: parsed, revision: (previous?.revision ?? 0) + 1 }));
+                setMode("file");
+                setError("");
+              } catch {
+                setError("Choose a valid benchmark.json from the Go runner. The current report is unchanged.");
+              }
+            }} />
         </details>
       </div>
     </section>
