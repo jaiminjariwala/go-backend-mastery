@@ -1,10 +1,10 @@
 "use client";
 
-import { conceptsURL } from "@/lib/concepts";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { RaftConsole } from "./raft-console";
 
-// Mount the regular console only after its dedicated cluster is ready.
-export function DemoSession({ children }: { children: ReactNode }) {
+// Render the console immediately, but wait for the session cookie before polling.
+export function DemoSession() {
   const [status, setStatus] = useState("");
   const [ready, setReady] = useState(false);
 
@@ -18,7 +18,8 @@ export function DemoSession({ children }: { children: ReactNode }) {
         signal: abort.signal,
       });
       if (!response.ok) {
-        setStatus(response.status === 503 ? await response.text() : "The demo is unavailable.");
+        const message = response.status === 503 ? (await response.text()).trim() : "";
+        if (!abort.signal.aborted) setStatus(message || "The demo is unavailable.");
         return;
       }
       const { seconds } = await response.json();
@@ -41,15 +42,5 @@ export function DemoSession({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  if (ready) return children;
-  return (
-    <main className="mx-auto max-w-xl px-6 py-24 text-center font-sans">
-      <h1 className="text-xl font-semibold">Sharded Raft database</h1>
-      <p role="status" className="my-5 text-gray-600">{status || "Starting your six servers…"}</p>
-      {status && (
-        <button className="pill-button primary" onClick={() => location.reload()}>Try again</button>
-      )}
-      <p className="mt-5"><a href={conceptsURL} className="underline underline-offset-4">Explore Concepts without a cluster</a></p>
-    </main>
-  );
+  return <RaftConsole sessionReady={ready} sessionError={status} />;
 }

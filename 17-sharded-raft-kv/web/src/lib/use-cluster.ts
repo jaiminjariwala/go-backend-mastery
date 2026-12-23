@@ -9,7 +9,7 @@ import type {
   ClientExchange,
 } from "./types";
 
-export function useCluster() {
+export function useCluster(enabled = true) {
   const shardCountRef = useRef(1);
   const [shards, setShards] = useState<Cluster[]>([]);
   const [error, setError] = useState("");
@@ -244,10 +244,10 @@ export function useCluster() {
     }
   }, []);
   useEffect(() => {
-    void request();
-  }, [request]);
+    if (enabled) void request();
+  }, [enabled, request]);
   useEffect(() => {
-    if (!cluster?.Live) return;
+    if (!enabled || !cluster?.Live) return;
     const refresh = () => {
       if (!document.hidden) void request();
     };
@@ -257,7 +257,7 @@ export function useCluster() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [cluster?.Live, request]);
+  }, [enabled, cluster?.Live, request]);
   useEffect(() => {
     if (!running || cluster?.Live) return;
     let cancelled = false;

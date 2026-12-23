@@ -342,6 +342,7 @@ select {
   .network-options .console-button svg { transition: transform .2s ease; }
 }
 @media (width >= 58rem) {
+  .network-options:not(:has(#sample-preview)) { grid-template-columns: 1fr 1.55fr; }
   .cluster-toolbar:has(.network-tools) { position: relative; display: block; }
   .cluster-toolbar:has(.network-tools) .cluster-controls { margin-right: 265px; min-height: 39px; }
   .cluster-toolbar .network-tools { margin: 0; }
@@ -470,6 +471,9 @@ select {
 
 .server-details { margin-top: 16px; scroll-margin-top: 24px; }
 .disclosure-summary {
+  /* Repeated clicks should toggle the disclosure without selecting its contents. */
+  -webkit-user-select: none;
+  user-select: none;
   display: flex;
   width: fit-content;
   margin-inline: auto;
@@ -654,13 +658,16 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 /* Logical rows and the request editor share one work area. */
 .database-workspace {
   display: grid;
-  grid-template-columns: minmax(265px, 30%) minmax(0, 1fr);
-  align-items: start;
-  gap: 4%;
-  margin-top: 32px;
+  gap: 16px;
+  margin-top: 40px;
+}
+.database-workspace > * { min-width: 0; max-width: 580px; }
+@media (width >= 48rem) {
+  .database-workspace > section { width: max(265px, 30%); }
 }
 .db-title, .db-note, .route-result { color: #606875; font-size: 13px; }
-.db-title { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.db-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 10px; font-size: 12px; }
+.db-title > div { display: flex; align-items: baseline; gap: 6px; }
 .db-title h2 { font-size: 18px; letter-spacing: -.03em; font-weight: 600; color: #17191c; }
 .db-scroll, .cluster-map .reference-table-grid { scrollbar-width: none; }
 .db-scroll::-webkit-scrollbar, .cluster-map .reference-table-grid::-webkit-scrollbar { display: none; }
@@ -679,20 +686,19 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 .db-scroll button { font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .db-scroll button:hover { text-decoration: underline; }
 .db-note { margin-top: 8px; font-size: 12px; }
-.database-workspace > * { min-width: 0; }
 .database-workspace #row-editor { width: 100%; }
 .database-workspace #row-editor label:nth-child(2) { flex: 1; min-width: 114px; }
 .database-workspace #row-editor label:nth-child(2) input { flex: 1; }
 #row-editor label { height: 39px; }
 .database-workspace #row-editor label { background: #f3f5f8; }
-.result-check { color: var(--color-gray-900); font-weight: 650; }
-.db-title .refresh-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 11px;
-  font-size: 13px;
+.database-workspace .delete-action {
+  color: #5d6471;
+  font-size: 14px;
+  border-radius: 99px;
+  padding: 9px 12px;
 }
+.database-workspace .delete-action:enabled:hover { background: #fff1ef; color: #ae312b; }
+.database-workspace .delete-action:disabled { opacity: .45; }
 .database-workspace #row-editor input { width: 68px; }
 .database-workspace #row-editor label:nth-child(2) input { width: 99px; }
 .database-workspace .row-toolbar { position: relative; }
@@ -700,8 +706,7 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 .database-workspace #row-editor label:has(:focus-visible) { box-shadow: inset 0 0 0 1px #939aa7; }
 .route-result { margin: 12px 0 0; overflow-wrap: anywhere; }
 .route-result[role="alert"] { color: #934718; }
-.route-result strong { font-weight: 550; color: #15171b; }
-.routed-cluster { margin-top: 22px; }
+.routed-cluster { margin-top: 28px; }
 .routed-cluster .network-tools { margin-top: 3px; }
 .routed-cluster .replay-action { padding: 3px 9px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -715,7 +720,7 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
   --selector-height: 54px;
   height: calc(3 * var(--row-height) + var(--selector-height) + 8px);
 }
-.with-shards .route-label, .routed-cluster .replay-caption { text-shadow: 0 0 3px white, 0 0 5px white; }
+.with-shards .route-label, .cluster-feedback { text-shadow: 0 0 3px white, 0 0 5px white; }
 .with-shards .client-node {
   left: 7.5%;
   top: 46%;
@@ -751,9 +756,11 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 .with-shards .route-node {
   left: 31%;
   top: 46%;
-  --controller-padding: 14px;
-  width: min(24%, 208px);
-  transform: translate(-50%, calc(var(--device-size) / -2 - var(--controller-padding)));
+  --controller-padding: 10px;
+  /* The artwork is 3:2. Match the 3px of space below the last line of text. */
+  --controller-height: calc(var(--device-size) * 2 / 3 + 6px);
+  width: min(24%, 196px);
+  transform: translate(-50%, calc(var(--controller-height) / -2 - var(--controller-padding)));
   font-size: 14px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -763,16 +770,16 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 }
 .with-shards .diagram-node {
   position: relative;
-  padding: var(--controller-padding) 10px;
+  padding: var(--controller-padding) 8px;
 }
-.with-shards :is(.controller-hint, .controller-result, .controller-calculation) { min-height: 3lh; }
-/* Both wires meet the centre of equal-sized image boxes. */
+/* Keep the device centres and their labels aligned. */
 .with-shards .client-node > div:first-child, .node-art {
   display: block;
   width: var(--device-size);
-  height: var(--device-size);
+  height: var(--controller-height, var(--device-size));
   margin-inline: auto;
 }
+.node-art { margin-bottom: calc((var(--device-size) - var(--controller-height)) / 2); }
 .with-shards .client-node img, .node-art img { width: 100%; height: 100%; object-fit: contain; }
 .node-art img { filter: drop-shadow(0 4px 4px #1822361c); }
 .diagram-node[data-hashing=true] .node-art img { filter: drop-shadow(0 3px 8px #20242b38); }
@@ -785,13 +792,22 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
   letter-spacing: -.025em;
   font-weight: 560;
 }
-.controller-calculation > *, .controller-result > * {
+.controller-destination {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.controller-destination bdi { color: #17191c; font-weight: 500; }
+.controller-destination strong { color: var(--color-brand); font-weight: 600; }
+.controller-calculation p { font-size: 13px; line-height: 21px; }
+.controller-destination bdi, .controller-result > * {
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.controller-calculation > :last-child { white-space: normal; text-wrap: balance; }
 
 .controller-hint { text-wrap: balance; }
 .with-shards .controller-hint { max-width: 190px; margin: auto; }
@@ -843,32 +859,51 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 .with-shards .server-art { width: 54px; height: 78px; }
 .with-shards .server-info p { font-size: 12px; }
 .with-shards .server-row[data-receiving=true] h3 { color: var(--color-gray-900); }
-.routed-cluster .replay-caption {
-  display: flex;
-  align-items: baseline;
-  color: #47556e;
+.cluster-feedback {
+  position: absolute;
+  z-index: 1;
   top: 14px;
   left: 2%;
-  max-width: 48%;
-  max-height: 4.5em;
+  width: 48%;
+  max-height: 130px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: #47556e;
+}
+.cluster-feedback .replay-caption {
+  position: static;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 0;
+  color: inherit;
   font-size: 13px;
   font-weight: 400;
   text-wrap: pretty;
-  overflow-wrap: anywhere;
 }
-.routed-cluster .replay-caption b { font-weight: 550; color: #17191c; }
-.routed-cluster .replay-caption > span { min-width: 0; }
-.routed-cluster .replay-caption strong { white-space: nowrap; color: var(--color-gray-900); font-weight: 550; margin-right: 9px; }
+.cluster-feedback .replay-caption strong { white-space: nowrap; color: var(--color-gray-900); font-weight: 550; }
+.cluster-receipt {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) auto;
+  justify-content: start;
+  align-items: start;
+  gap: 2px 7px;
+  margin-top: 7px;
+  color: #17191c;
+  font-size: 15px;
+  line-height: 21px;
+}
+.cluster-receipt svg { color: var(--color-brand); margin-top: 2px; }
+.cluster-receipt bdi { font-weight: 600; }
+.cluster-receipt small { margin-left: 6px; color: var(--color-explanation); font-size: 12px; white-space: nowrap; }
 @media (width < 65rem) {
-  .database-workspace { gap: 24px; }
   .with-shards .server-info { grid-template-columns: 43px 106px; gap: 2px 5px; }
   .with-shards .server-art { width: 43px; height: 62px; }
   .with-shards .replica-group { width: 392px; }
   .with-shards .server-row { gap: 5px; right: 11px; }
   .with-shards .server-row > div:last-child { width: clamp(143px, calc(100vw - 783px), 168px); }
 }
-@media (width < 60rem) {
+@media (width < 40rem) {
   .database-workspace #row-editor { display: grid; grid-template-columns: repeat(6, 1fr); width: 100%; }
   .database-workspace #row-editor label { grid-column: span 3; min-width: 0; }
   .database-workspace #row-editor button { grid-column: span 2; white-space: nowrap; }
@@ -879,19 +914,35 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
     --device-size: clamp(64px, 20vw, 78px);
     height: calc(3 * var(--row-height) + var(--selector-height) + 330px);
   }
-  .with-shards .route-node { --controller-padding: 10px; top: 108px; left: 71% !important; width: min(56%, 208px); }
+  .with-shards .route-node { --controller-padding: 8px; top: 108px; left: 71% !important; width: min(56%, 196px); }
   .with-shards .diagram-node { padding-inline: 6px; }
   .with-shards .client-node { left: 18%; top: 108px; }
   .with-shards .replica-group { width: min(calc(100% - 26px), 440px); right: max(1px, (100% - 440px) / 2); }
   .with-shards .server-row { width: calc(100% - 62px); justify-content: space-between; right: 12px; }
   .with-shards .server-row > div:last-child { width: min(55%, 180px); }
-  .routed-cluster .replay-caption { max-width: none; position: absolute; left: 4%; right: 4%; top: 8px; overflow-wrap: anywhere; font-size: 12px; }
+  /* The top of the stacked map already leaves 56px for captions. Let
+     longer results take up space above the map instead of covering it. */
+  .cluster-feedback {
+    position: relative;
+    inset: auto;
+    width: auto;
+    min-height: 56px;
+    margin-bottom: -56px;
+    padding: 8px 4% 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .cluster-feedback .replay-caption { font-size: 12px; }
+  .cluster-feedback:has(.request-pending, .cluster-receipt) { min-height: 66px; }
+}
+@media (width < 40rem) {
+  /* Allow two lines of narration without moving the devices on each step. */
+  .cluster-feedback:has(.request-pending, .cluster-receipt) { min-height: 100px; }
+  .cluster-receipt { grid-template-columns: auto minmax(0, 1fr); margin: 6px 0 10px; font-size: 14px; }
+  .cluster-receipt small { grid-column: 2; margin-left: 0; line-height: 17px; }
 }
 @media (width < 48rem) {
-  .database-workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 22px; }
-  .database-workspace .console-intro { margin-bottom: 12px; }
-  .routed-cluster .replay-caption { max-height: 4.5em; }
-  .database-workspace .console-intro h2 { font-size: 19px; }
+  .database-workspace { margin-top: 28px; }
   .with-shards .server-info { width: min(102px, 44%); }
   .with-shards .server-row { width: calc(100% - 34px); right: 10px; justify-content: center; gap: 6px; }
   .with-shards .server-row > div:last-child { flex: 1; }
@@ -912,7 +963,7 @@ details[open] > .disclosure-summary svg { transform: rotate(180deg); }
 @media (width < 23rem) {
   .with-shards .route-node { width: 53%; }
   .with-shards .diagram-node { padding-inline: 4px; }
-  .with-shards :is(.controller-hint, .controller-result, .controller-calculation) { min-height: 4lh; }
+  .controller-calculation p { font-size: 12px; }
   .with-shards { height: calc(3 * var(--row-height) + var(--selector-height) + 354px); }
   .shard-selector .pill-button { font-size: 12px; }
   .replica-count { font-size: 10.5px; }

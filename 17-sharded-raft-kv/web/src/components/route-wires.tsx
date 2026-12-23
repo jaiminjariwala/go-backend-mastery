@@ -20,10 +20,11 @@ export function replyAtController(playback: OperationPlayback) {
   return playback.elapsed >= playback.applyAt + REPLY_DELAY + REQUEST_TRAVEL_SECONDS - HASH_END;
 }
 
-export function RouteCaption({ playback, exchange, selected, remainder, receipt }: {
+export function RouteCaption({ playback, exchange, selected, shardCount, remainder, receipt }: {
   playback: OperationPlayback;
   exchange: ClientExchange;
   selected: number;
+  shardCount: number;
   remainder: number;
   receipt: Receipt | null;
 }) {
@@ -39,7 +40,9 @@ export function RouteCaption({ playback, exchange, selected, remainder, receipt 
     action === "read" ? "Verify" : acks.length ? "ACK" : "LOG";
   function explain() {
     if (phase === "Request") return `Your browser asks to ${action} “${key}”.`;
-    if (phase === "Hash") return `The hash leaves remainder ${remainder}, so “${key}” belongs to Shard ${selected + 1}.`;
+    if (phase === "Hash") return shardCount === 2
+      ? "Even hashes go to Shard 1. Odd hashes go to Shard 2."
+      : `Dividing the hash by ${shardCount} leaves a remainder of ${remainder}, so “${key}” goes to Shard ${selected + 1}.`;
     if (phase === "Route") return `The controller contacts ${leader === undefined ? "the leader" : "Server " + (leader + 1)} on Shard ${selected + 1}.`;
     if (returning < 0) {
       if (action === "read") return "The leader checks with a majority.";
@@ -52,9 +55,7 @@ export function RouteCaption({ playback, exchange, selected, remainder, receipt 
       return `Server ${(receipt.ServerID ?? 0) + 1} replies to the controller.`;
     if (returning < REQUEST_TRAVEL_SECONDS)
       return "The controller returns the result to your browser.";
-    if (action === "read" && !receipt.Found) return `No row found for “${key}”.`;
-    if (action === "delete") return `Deleted “${key}”.`;
-    return `${outcome(receipt)} · ${key} = ${receipt.Value || "“”"}`;
+    return "Your browser received the result.";
   }
   const message = explain();
   return <p className="replay-caption" data-response={phase === "Response" || phase === "ACK"} role="status">
@@ -140,6 +141,8 @@ export function RouteWires({client, controller, stacked, target, playback, faile
   return (
     <g fill="none" strokeWidth={replicaLink.strokeWidth}>
       {wire(http, 0, HTTP_END)}
+      {/* Leave a gap in the replica line wherever the request crosses it. */}
+      {rpc && <path d={rpc} stroke="white" strokeWidth={7} />}
       {rpc && (playback || failed
         ? wire(rpc, HASH_END, REQUEST_TRAVEL_SECONDS, failed)
         : <path className="flow-link" d={rpc} stroke={replicaLink.stroke} />)}

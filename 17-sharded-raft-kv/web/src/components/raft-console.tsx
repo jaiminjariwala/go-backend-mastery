@@ -12,7 +12,7 @@ import { DisclosureSummary } from "./disclosure-summary";
 import { Chevron } from "./chevron";
 import { NetworkCanvas } from "./network-canvas";
 import { useOperationPlayback } from "@/lib/use-operation-playback";
-import { DatabaseTable, observeShard, OperationResult } from "./shard-overview";
+import { DatabaseTable, observeShard } from "./shard-overview";
 import { useCluster } from "@/lib/use-cluster";
 
 const Lessons = process.env.NEXT_PUBLIC_RAFT_DEMO === "1"
@@ -37,7 +37,10 @@ const practiceRows = [
 const secondary = "console-button";
 const primary = "console-button primary";
 
-export function RaftConsole() {
+export function RaftConsole({ sessionReady = true, sessionError = "" }: {
+  sessionReady?: boolean;
+  sessionError?: string;
+}) {
   const reduceMotion = useReducedMotion();
   const [key, setKey] = useState<string>(practiceRows[0][0]),
     [value, setValue] = useState<string>(practiceRows[0][1]);
@@ -60,7 +63,7 @@ export function RaftConsole() {
     selectedShard,
     selectShard,
     recover,
-  } = useCluster();
+  } = useCluster(sessionReady);
   const { playback, replay, skip, togglePause } = useOperationPlayback(
     shards[exchange?.ShardID ?? selectedShard] ?? null,
     exchange,
@@ -68,14 +71,21 @@ export function RaftConsole() {
   const [view, setView] = useState<(typeof views)[number][0]>("live");
   const [previewRows, setPreviewRows] = useState(false);
   const [practiceBusy, setPracticeBusy] = useState(false);
-  const busy = databaseBusy || practiceBusy;
+  const demo = process.env.NEXT_PUBLIC_RAFT_DEMO === "1";
+  const connecting = demo && !cluster;
+  const busy = databaseBusy || practiceBusy || connecting;
+  const groups = useMemo(() => shards.map(observeShard), [shards]);
+  const missingSamples = practiceRows.filter(([name, city]) =>
+    !groups.some(group => group.rows.some(row => row.key === name && row.value === city)),
+  );
   const addPracticeRows = async () => {
     setPracticeBusy(true);
     try {
-      for (const [name, city] of practiceRows) {
+      for (const [name, city] of missingSamples) {
         const result = await operate("write", name, city);
-        if (!result) break; // Preserve an uncertain operation for an explicit retry.
+        if (!result) return; // Preserve an uncertain operation for an explicit retry.
       }
+      setPreviewRows(false);
       await request();
     } finally {
       setPracticeBusy(false);
@@ -88,15 +98,14 @@ export function RaftConsole() {
     setSelected(null);
     setTarget("auto");
   }, [selectedShard]);
-  const groups = useMemo(() => shards.map(observeShard), [shards]);
   const [loadedKey, setLoadedKey] = useState<string | null>(practiceRows[0][0]);
   const loadRow = (storedKey: string, storedValue: string) => {
     setKey(storedKey);
     setValue(storedValue);
     setLoadedKey(storedKey);
   };
-  const shardCount = cluster?.ShardCount || 1;
-  const sharded = shardCount > 1;
+  // The demo always has two shards. Keep its layout stable until the first poll.
+  const sharded = connecting || (cluster?.ShardCount ?? 1) > 1;
   const targetID = target === "auto" ? undefined : Number(target);
   const leaders = (cluster?.Nodes || [])
     .filter((n) => n.Up && n.Role === "leader")
@@ -129,28 +138,24 @@ export function RaftConsole() {
           }} />
         </nav>
       </header>
-      {process.env.NEXT_PUBLIC_RAFT_DEMO === "1" && (
-        <p className="mt-4 text-sm text-gray-600">Temporary cluster · 10 min max · Use sample data only</p>
+      {sessionError && view !== "benchmarks" && (
+        <div className="mt-8 flex flex-wrap items-center gap-4 text-sm" role="alert">
+          <p>{sessionError}</p>
+          <button className="pill-button primary" onClick={() => location.reload()}>Try again</button>
+          <a href={conceptsURL} className="text-brand">Explore Concepts</a>
+        </div>
       )}
-      {view === "tests" && <FailureLab />}
+      {view === "tests" && !sessionError && (sessionReady
+        ? <FailureLab />
+        : <p role="status" className="mt-8 text-sm text-gray-600">Preparing your test session…</p>)}
       {view === "benchmarks" && <BenchmarkResults />}
       {view === "concepts" && Lessons && <Lessons lastKey={exchange?.Key} />}
-      {view === "live" && (
+      {view === "live" && !sessionError && (
         <>
           <div className={sharded ? "database-workspace" : undefined}>
-          {sharded && <DatabaseTable groups={groups} onEdit={loadRow} />}
+          {sharded && <DatabaseTable groups={groups} onEdit={loadRow} demo={demo} />}
           <div>
-          {sharded ? (
-            <div className="db-title">
-              <h2>Row editor</h2>
-              <button className="pill-button refresh-action" disabled={databaseBusy} onClick={() => void request()}>
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M13.5 2.5v4h-4 M13.4 6.5A5.6 5.6 0 1 0 13 11" />
-                </svg>
-                Refresh
-              </button>
-            </div>
-          ) : (
+          {!sharded && (
           <div className="console-intro">
             <h2>Can you still read a row if the server that saved it goes offline?</h2>
             <p>
@@ -167,8 +172,10 @@ export function RaftConsole() {
           <div className="row-toolbar">
             <form
               id="row-editor"
+              aria-label="Row editor"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!cluster || busy) return;
                 if (cluster?.Live)
                   void operate("write", key, value, false, targetID);
                 else void request({ Action: "write", Key: key, Value: value });
@@ -177,6 +184,7 @@ export function RaftConsole() {
               <label className="text-ui-13 text-gray-500">
                 Key
                 <input
+                  disabled={connecting}
                   value={key}
                   onChange={(e) => {
                     setKey(e.target.value);
@@ -193,6 +201,7 @@ export function RaftConsole() {
               <label className="text-ui-13 text-gray-500">
                 {sharded ? "Value" : "Value to save"}
                 <input
+                  disabled={connecting}
                   aria-label="Value to save"
                   value={value}
                   onChange={(e) => {
@@ -206,7 +215,7 @@ export function RaftConsole() {
               <button className="pill-button primary" disabled={busy || !cluster}>
                 Save row
               </button>
-              {cluster?.Live && (
+              {(connecting || cluster?.Live) && (
                 <button
                   type="button"
                   className="pill-button"
@@ -216,16 +225,17 @@ export function RaftConsole() {
                   Read row
                 </button>
               )}
-              {cluster?.Live && (
+              {(connecting || cluster?.Live) && (
                 <button
                   type="button"
-                  className="pill-button"
+                  className={sharded ? "delete-action" : "pill-button"}
                   disabled={busy || !key}
+                  aria-label="Delete key"
                   onClick={() =>
                     void operate("delete", key, "", false, targetID)
                   }
                 >
-                  Delete key
+                  {sharded ? "Delete" : "Delete key"}
                 </button>
               )}
             </form>
@@ -280,7 +290,8 @@ export function RaftConsole() {
               )}
             </div>}
           </div>
-          {sharded && <OperationResult exchange={exchange} receipt={receipt} error={clientError} />}
+          {connecting && !error && <p className="route-result" role="status">Connecting to your cluster…</p>}
+          {sharded && cluster && clientError && <p className="route-result" role="alert">{clientError}</p>}
           </div>
           </div>
           {alert && (
@@ -405,7 +416,7 @@ export function RaftConsole() {
                   {playback.active ? "Back to live" : "Replay last operation"}
                 </button>
               )}
-              {!cluster?.Live && (
+              {!connecting && !cluster?.Live && (
                 <div className="ml-auto flex items-center gap-4">
                   <label className="flex items-center gap-2 text-xs">
                     <input
@@ -431,6 +442,11 @@ export function RaftConsole() {
                 </div>
               )}
             </div>
+            {connecting && (
+              <details inert className="network-tools opacity-45">
+                <DisclosureSummary pill>Network experiments</DisclosureSummary>
+              </details>
+            )}
             {cluster?.Live && (
               <details className="network-tools text-ui-13">
                 <DisclosureSummary pill>
@@ -444,7 +460,7 @@ export function RaftConsole() {
                     <h3>Shard {selectedShard + 1} connections</h3>
                     <p>{partitioned
                       ? isolatedID >= 0 ? `Server ${isolatedID + 1} is isolated.` : "Isolation is active."
-                      : leader ? `Block Server ${leader.ID + 1}’s links while it runs.` : "Waiting for a leader."}</p>
+                      : leader ? `Disconnect Server ${leader.ID + 1}.` : "Waiting for a leader."}</p>
                     {partitioned ? (
                       <button className={primary} disabled={busy}
                         onClick={() => { skip(); void request({ Action: "heal" }); }}>
@@ -459,38 +475,42 @@ export function RaftConsole() {
                   </div>
                   <div className="network-control">
                     <h3>Request destination</h3>
-                    <p>{target === "auto" ? "Follow the leader of the key’s shard." : "A follower will reject a direct request."}</p>
+                    <p>{target === "auto" ? "Route to the leader." : "A follower will reject a direct request."}</p>
                     <div role="group" aria-label="Client request destination" className="project-tabs target-options">
                       <PillButtons value={target} onSelect={setTarget}
                         items={[["auto", "Automatic"], ...cluster.Nodes.map(n => [String(n.ID), `Server ${n.ID + 1}`] as const)]} />
                     </div>
                   </div>
-                  <div className="network-control">
-                    <h3>Sample data</h3>
-                    <p>Practice with names and cities.</p>
-                    <button className={secondary} aria-expanded={previewRows} aria-controls="sample-preview"
-                      onClick={() => setPreviewRows(!previewRows)}>
-                      {previewRows ? "Hide preview" : `Preview ${practiceRows.length} rows`} <Chevron />
-                    </button>
-                  </div>
-                  <div id="sample-preview" hidden={!previewRows}>
-                    <dl>
-                      {practiceRows.map(([name, city]) => <div key={name}><dt>{name}</dt><dd>{city}</dd></div>)}
-                    </dl>
-                    <div>
-                      <p>Existing cities for these names will be replaced.</p>
-                      <button className={primary} disabled={busy || !!pending || clientBusy}
-                        onClick={() => void addPracticeRows()}>
-                        {practiceBusy ? "Saving practice users…" : "Add five practice users"}
-                      </button>
-                    </div>
-                  </div>
+                  {(missingSamples.length > 0 || practiceBusy) && (
+                    <>
+                      <div className="network-control">
+                        <h3>Sample data</h3>
+                        <button className={secondary} aria-expanded={previewRows} aria-controls="sample-preview"
+                          onClick={() => setPreviewRows(!previewRows)}>
+                          {previewRows ? "Hide preview" : "Preview changes"} <Chevron />
+                        </button>
+                      </div>
+                      <div id="sample-preview" hidden={!previewRows}>
+                        <dl>
+                          {missingSamples.map(([name, city]) => <div key={name}><dt>{name}</dt><dd>{city}</dd></div>)}
+                        </dl>
+                        <div>
+                          <p>This replaces any cities saved for these names.</p>
+                          <button className={primary} disabled={busy || !!pending || groups.some(group => !group.available)}
+                            onClick={() => void addPracticeRows()}>
+                            {practiceBusy ? "Saving…" : "Restore sample data"}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </details>
             )}
             </div>
             <KubernetesRecovery cluster={cluster} />
             <NetworkCanvas
+              sharded={sharded}
               groups={groups}
               onShard={(id) => {
                 if (id !== selectedShard) skip();
@@ -500,6 +520,7 @@ export function RaftConsole() {
               exchange={exchange}
               receipt={receipt}
               playback={playback}
+              clientBusy={clientBusy}
               rowBusy={busy}
               onEdit={(storedKey, storedValue) => {
                 loadRow(storedKey, storedValue);
@@ -528,7 +549,7 @@ export function RaftConsole() {
                 }
               }}
             />
-            {!cluster?.Live && (
+            {!connecting && !cluster?.Live && (
               <div className="flex justify-center gap-5 text-ui-11 text-gray-400 sm:text-xs">
                 <span>
                   <span className="mr-1.5 inline-block h-0.5 w-3 align-middle bg-request" />
@@ -546,7 +567,7 @@ export function RaftConsole() {
             )}
           </section>
 
-          <details id="server-details" className="server-details">
+          <details id="server-details" className="server-details" hidden={connecting}>
             <DisclosureSummary>Server details and logs</DisclosureSummary>
             <section aria-labelledby="state-title">
               <h2 id="state-title" className="sr-only">

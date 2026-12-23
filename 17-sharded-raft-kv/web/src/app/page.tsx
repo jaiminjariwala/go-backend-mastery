@@ -5,7 +5,7 @@ import { RaftConsole } from "@/components/raft-console";
 // Standalone concept previews can still build without a running database.
 export default async function Page() {
   if (process.env.NEXT_PUBLIC_RAFT_DEMO === "1")
-    return <DemoSession><RaftConsole /></DemoSession>;
+    return <DemoSession />;
   if (process.env.NODE_ENV === "development" || process.env.RAFT_API_ORIGIN)
     return <RaftConsole />;
   const { VisualConcepts } = await import("@/components/visual-concepts");

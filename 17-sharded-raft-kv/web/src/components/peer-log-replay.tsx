@@ -4,9 +4,9 @@ import { FlowTrace } from "./flow-trace";
 import { useReducedMotion } from "motion/react";
 import { peerTravel, playbackEventKey } from "@/lib/playback-events";
 import type { OperationPlayback } from "@/lib/use-operation-playback";
-import { replicaRoute, type ReplicaBox as Box } from "@/lib/replica-route";
 
-function PeerMessage({ path, progress, ack, label }: {
+function PeerMessage({ path, progress, ack, label, layer }: {
+  layer: "trail" | "tip";
   path: string;
   progress: number;
   ack: boolean;
@@ -15,8 +15,9 @@ function PeerMessage({ path, progress, ack, label }: {
   if (progress <= 0 || progress >= 1) return null;
   const visibility = Math.min(1, progress * 7, (1 - progress) * 7);
   return (
-    <g role="img" aria-label={label} color={ack ? "var(--color-reply)" : "var(--color-request)"} opacity={visibility}>
-      <FlowTrace path={path} progress={progress}>
+    <g role={layer === "tip" ? "img" : undefined} aria-label={layer === "tip" ? label : undefined}
+      color={ack ? "var(--color-reply)" : "var(--color-request)"} opacity={visibility}>
+      <FlowTrace path={path} progress={progress} layer={layer}>
         <rect x="-24" y="-11" width="48" height="22" rx="11"
           stroke={ack ? "var(--color-reply)" : "#b8bec6"} strokeWidth="1"
           fill={ack ? "color-mix(in srgb, var(--color-reply) 12%, white)" : "#f6f7f8"} />
@@ -34,20 +35,20 @@ function PeerMessage({ path, progress, ack, label }: {
   );
 }
 
-export function PeerLogReplay({ playback, boxes, stacked }: {
+export function PeerLogReplay({ playback, route }: {
   playback: OperationPlayback | null;
-  boxes: Box[];
-  stacked: boolean;
+  route: (from: number, to: number) => string;
 }) {
   const reduce = useReducedMotion();
-  if (!playback?.active || reduce || boxes.length !== 3) return null;
-  return playback.events.map(event => {
+  if (!playback?.active || reduce) return null;
+  // Messages can share part of a curve. Paint all trails below all labels.
+  return (["trail", "tip"] as const).map(layer => playback.events.map(event => {
     const start = playback.starts[playbackEventKey(event)];
-    const a = boxes[event.From], b = boxes[event.To];
-    if (!a || !b) return null;
     const ack = event.Kind === "ack";
-    return <PeerMessage key={event.ID} ack={ack}
+    const path = route(event.From, event.To);
+    if (!path) return null;
+    return <PeerMessage key={event.ID} ack={ack} layer={layer}
       label={`${ack ? "Acknowledgment" : event.Delete ? "Delete log entry" : "Save log entry"} from Server ${event.From + 1} to Server ${event.To + 1} for ${event.Key}`}
-      path={replicaRoute(a, b, stacked)} progress={(playback.elapsed - start) / peerTravel(event)} />;
-  });
+      path={path} progress={(playback.elapsed - start) / peerTravel(event)} />;
+  }));
 }
