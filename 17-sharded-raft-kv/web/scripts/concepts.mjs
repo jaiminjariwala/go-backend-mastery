@@ -1,4 +1,5 @@
 // Export the same lessons for static hosting. No Next server or Go API needed.
+import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
@@ -33,6 +34,12 @@ await copyFile("node_modules/@fontsource-variable/figtree/LICENSE", out + "/figt
 for (const name of ["client-computer.webp", "server-rack.webp", "route-controller.webp", "raft-flow.svg"]) {
   await copyFile("public/" + name, out + "/" + name);
 }
+// Refresh the standalone lesson assets together when their contents change.
+const version = createHash("sha256");
+for (const file of ["base.css", "lessons.css", "lessons.js"]) {
+  version.update(await readFile(resolve(out, file)));
+}
+const revision = version.digest("hex").slice(0, 12);
 await writeFile(out + "/index.html", `<!doctype html>
 <html lang="en">
 <head>
@@ -40,9 +47,9 @@ await writeFile(out + "/index.html", `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Concepts · Sharded Raft KV</title>
   <style>@font-face{font-family:"Figtree Variable";font-style:normal;font-weight:300 900;font-display:swap;src:url("${assets}/${font}") format("woff2")}</style>
-  <link rel="stylesheet" href="${assets}/base.css">
-  <link rel="stylesheet" href="${assets}/lessons.css">
-  <script defer src="${assets}/lessons.js"></script>
+  <link rel="stylesheet" href="${assets}/base.css?v=${revision}">
+  <link rel="stylesheet" href="${assets}/lessons.css?v=${revision}">
+  <script defer src="${assets}/lessons.js?v=${revision}"></script>
 </head>
 <body><div id="root"></div><noscript>Enable JavaScript to explore the interactive lessons.</noscript></body>
 </html>\n`);

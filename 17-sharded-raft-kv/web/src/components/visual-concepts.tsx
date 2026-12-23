@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { BenchmarkLesson, performanceTopics } from "./benchmark-lessons";
 import { architectureURL } from "@/lib/concepts";
 import { shardOwner } from "@/lib/shard-owner";
 import { HashLesson, VotingExample } from "./routing-lessons";
@@ -12,22 +13,39 @@ import { PlaybackIcon } from "./playback-icon";
 import { ReplicaArtwork } from "./replica-artwork";
 import "./visual-concepts.css";
 
-const topics = [
-  ["rows", "Rows"],
-  ["replication", "Replication"],
-  ["sharding", "Sharding"],
-  ["hashing", "How hashing works"],
-  ["agreement", "Agreement"],
-  ["votes", "Why two votes?"],
-  ["elections", "Elections"],
-  ["split", "Network split"],
-  ["reads", "Reads & retries"],
-  ["snapshots", "Snapshots"],
-  ["grpc", "gRPC"],
-  ["kubernetes", "Kubernetes"],
-  ["request-flow", "Request flow"],
+const topicGroups = [
+  {
+    title: "How data is stored",
+    lessons: [
+      ["rows", "Rows"],
+      ["replication", "Replication"],
+      ["sharding", "Sharding"],
+      ["hashing", "How hashing works"],
+    ],
+  },
+  {
+    title: "How servers agree",
+    lessons: [
+      ["agreement", "Agreement"],
+      ["votes", "Why two votes?"],
+      ["elections", "Elections"],
+      ["split", "Network split"],
+      ["reads", "Reads & retries"],
+      ["snapshots", "Snapshots"],
+    ],
+  },
+  {
+    title: "How the cluster runs",
+    lessons: [
+      ["grpc", "gRPC"],
+      ["kubernetes", "Kubernetes"],
+      ["request-flow", "Request flow"],
+    ],
+  },
+  { title: "What benchmarks mean", lessons: performanceTopics },
 ] as const;
-const architectureLabel = `${topics.length + 1}. System architecture`;
+const topics = topicGroups.flatMap(({ lessons }) => [...lessons]);
+const architectureLabel = "System architecture";
 const names = ["Maya", "Noah", "Ava", "Leo", "Ivy"];
 const colors = ["#9a83e7", "#5078ed", "#9a83e7", "#56b77a", "#1caaa8"];
 type Row = { id: string; name: string; color: string };
@@ -76,7 +94,10 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
   let controls: React.ReactNode = null;
 
   const routing = topic === "hashing" || topic === "votes";
-  if (topic === "request-flow") {
+  const performance = performanceTopics.find(([id]) => id === topic);
+  if (performance) {
+    diagram = <BenchmarkLesson topic={performance[0]} />;
+  } else if (topic === "request-flow") {
     diagram = <RequestFlow />;
   } else if (routing) {
     diagram = topic === "hashing"
@@ -414,12 +435,12 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
     );
   }
   return (
-    <section className="mt-7" aria-label="Visual database concepts">
+    <section className="concept-layout mt-7" aria-label="Visual database concepts">
       <nav
-        className="concept-nav mx-auto mb-6 flex flex-wrap justify-center gap-2"
+        className="concept-nav"
         aria-label="Concepts"
       >
-        <div className="grid w-full max-w-sm grid-cols-[38px_minmax(0,1fr)_38px] gap-2 sm:hidden">
+        <div className="concept-mobile mx-auto grid w-full max-w-sm grid-cols-[38px_minmax(0,1fr)_38px] gap-2">
           <button type="button" aria-label="Previous concept" disabled={topicIndex === 0}
             className="grid place-items-center rounded-full border border-gray-200 disabled:opacity-40"
             onClick={() => changeTopic(topicIndex - 1)}>
@@ -429,7 +450,13 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
             <select aria-label="Choose a concept" value={topicIndex}
               onChange={e => changeTopic(Number(e.target.value))}
               className="h-[38px] w-full appearance-none rounded-full bg-brand pr-8 pl-4 text-sm text-white">
-              {topics.map(([id, name], i) => <option key={id} value={i}>{i + 1}. {name}</option>)}
+              {topicGroups.map(group => (
+                <optgroup key={group.title} label={group.title}>
+                  {group.lessons.map(lesson => (
+                    <option key={lesson[0]} value={topics.indexOf(lesson)}>{lesson[1]}</option>
+                  ))}
+                </optgroup>
+              ))}
               <option value={topics.length}>{architectureLabel}</option>
             </select>
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-white"><Chevron /></span>
@@ -440,23 +467,23 @@ export function VisualConcepts({ lastKey }: { lastKey?: string }) {
             <span className="-rotate-90"><Chevron /></span>
           </button>
         </div>
-        {topics.map(([id, name], i) => (
-          <button
-            key={id}
-            onClick={() => changeTopic(i)}
-            aria-current={topicIndex === i ? "page" : undefined}
-            className={`hidden rounded-full border px-4 py-2 text-sm sm:inline-block ${topicIndex === i ? "border-brand bg-brand text-white" : "border-gray-200 bg-white text-gray-500"}`}
-          >
-            {i + 1}. {name}
-          </button>
-        ))}
-        <a href={architectureURL}
-          className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm text-gray-500 no-underline hover:text-brand focus-visible:text-brand sm:inline-flex">
-          {architectureLabel} <ShortArrow />
-        </a>
+        <div className="concept-list">
+          {topicGroups.map(group => (
+            <section key={group.title}>
+              <h2>{group.title}</h2>
+              {group.lessons.map(lesson => (
+                <button key={lesson[0]} type="button" onClick={() => changeTopic(topics.indexOf(lesson))}
+                  aria-current={topic === lesson[0] ? "page" : undefined}>
+                  {lesson[1]}
+                </button>
+              ))}
+            </section>
+          ))}
+          <a href={architectureURL}>{architectureLabel} <ShortArrow /></a>
+        </div>
       </nav>
       <div key={topic} className="concept-scene route-lessons">
-        {routing || topic === "agreement" || topic === "request-flow" ? diagram : (
+        {performance || routing || topic === "agreement" || topic === "request-flow" ? diagram : (
           <>
             <LessonHeader title={title} messages={messages} current={topic === "grpc" ? 0 : step}>
               {controls}
