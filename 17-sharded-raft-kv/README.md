@@ -133,7 +133,11 @@ The [seed 42 simulation](experiments/seed-42-1000/summary.json) included eight c
 
 ### How failures affected writes
 
-I then ran real Go processes on my Mac. With four workers sending 120 writes per scenario, two healthy shards handled **29.12 successful writes per second**. During a network split, that fell to **18.13**.
+Imagine thousands of viewers pausing Netflix at once. How many playback positions can the database save each second? What happens if a server fails while those saves are in progress?
+
+In the demo, **Benchmarks → Run benchmark** starts real Go processes in a spare session slot. The test uses temporary data and leaves live rows alone. **View example** opens my recorded run without starting a benchmark.
+
+I recorded the example on my Mac. With four workers sending 120 writes per scenario, two healthy shards handled **29.12 successful writes per second**. During a network split, that fell to **18.13**.
 
 <p align="center">
   <img src="docs/screenshots/measurements.jpg" width="560" alt="Measured throughput for one healthy shard, two healthy shards, a stopped leader and a network split." />
@@ -160,7 +164,7 @@ To measure the live database with four workers and 120 writes per scenario, run 
 go run ./17-sharded-raft-kv -mode=benchmark -operations=120 -workers=4
 ```
 
-Use **Benchmarks → Open report** to inspect `benchmark.json` for throughput and latency. The replay in the console slows down events so you can follow them.
+Use **Benchmarks → Run locally or open a report → Open report** to inspect `benchmark.json` for throughput and latency. The replay in the console slows down events so you can follow them.
 
 [Experiment guide](EXPERIMENTS.md)
 
