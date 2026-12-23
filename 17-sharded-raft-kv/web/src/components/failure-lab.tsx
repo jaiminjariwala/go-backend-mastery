@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chevron } from "./chevron";
 import "./failure-lab.css";
 import { DisclosureSummary } from "./disclosure-summary";
-import { ReplicaArtwork } from "./replica-artwork";
+import example from "./failure-example.json";
 import {
   FailureTimeline,
   type ReplayEvent,
@@ -116,40 +116,33 @@ function TestReport({ report, consistent, recovered }: {
   consistent: boolean;
   recovered: boolean;
 }) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const { Seed, Operations, Shards } = report.Config;
-  const command = `go run ./17-sharded-raft-kv -mode=verify -seed=${Seed} -operations=${Operations} -verify-shards=${Shards}`;
-  const shardCounts = Array<number>(Shards).fill(0);
+  const shardCounts = Array<number>(report.Config.Shards).fill(0);
   for (const operation of report.History) shardCounts[operation.Shard]++;
-  const completed = report.Completed.toLocaleString();
-  const headline = report.Status === "failed" ? "The test failed"
-    : report.Status !== "passed" ? "The result is inconclusive"
-    : report.Completed === Operations
-      ? Operations === 1 ? "1 request completed" : `All ${completed} requests completed`
-      : `${completed} of ${Operations.toLocaleString()} requests completed`;
-
-  async function copyCommand() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopyStatus("Copied");
-    } catch {
-      setCopyStatus("Select the command to copy it manually.");
-    }
-  }
 
   return (
-    <details className="test-more">
-      <DisclosureSummary>Test details and downloads</DisclosureSummary>
-      <div className="report-heading">
-        <div>
-          <h3>{headline}</h3>
-          <p>Seed {Seed} · {Shards} {Shards === 1 ? "shard" : "shards"} · {Shards * 3} servers</p>
+    <div className="test-report">
+      <div className="report-results">
+        <h4>Completed requests</h4>
+        <div className="report-distribution">
+          <div aria-hidden="true">
+            {shardCounts.map((count, i) => count > 0 && (
+              <span key={i} style={{ flex: count }} data-shard={i} />
+            ))}
+          </div>
+          <div>
+            {shardCounts.map((count, i) => (
+              <span key={i} data-shard={i}>Shard {i + 1} <strong>{count.toLocaleString()}</strong></span>
+            ))}
+          </div>
         </div>
+        <p data-verified={consistent}><CheckIcon passed={consistent} />
+          {consistent ? "Each shard’s results matched a valid request order." : "Request order unverified."}
+        </p>
+        <p data-verified={recovered}><CheckIcon passed={recovered} />
+          {recovered ? "All servers restored the expected rows from disk." : "Restored rows unverified."}
+        </p>
         <div className="report-files">
-          {[
-            ["replay.html", "HTML report"],
-            ["run.json", "JSON data"],
-          ].map(([file, label]) => (
+          {[["replay.html", "HTML report"], ["run.json", "JSON data"]].map(([file, label]) => (
             <a key={file} className="pill-button" download href={`/api/experiments/${file}`}
               aria-label={`Download ${label}`}>
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
@@ -161,70 +154,58 @@ function TestReport({ report, consistent, recovered }: {
           ))}
         </div>
       </div>
-      <div className="report-body">
-        <div className="report-checks">
-          {report.Error && <p className="text-red-700">{report.Error}</p>}
-          <section>
-            <h4 data-verified={consistent}><CheckIcon passed={consistent} />{consistent ? "Results were consistent" : "Consistency unverified"}</h4>
-            <p>{consistent
-              ? "On each shard, the completed requests gave the same results as running them one at a time in a valid order."
-              : "The test could not confirm a valid order for all completed requests."}</p>
-            {report.Completed > 0 && (
-              <div className="report-distribution" aria-label="Completed requests per shard" role="group">
-                <div aria-hidden="true">
-                  {shardCounts.map((count, i) => count > 0 && (
-                    <span key={i} style={{ flex: count }} data-shard={i} />
-                  ))}
-                </div>
-                <div>
-                  {shardCounts.map((count, i) => (
-                    <span key={i} data-shard={i}>Shard {i + 1} <strong>{count.toLocaleString()}</strong></span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-          <section>
-            <h4 data-verified={recovered}><CheckIcon passed={recovered} />{recovered ? "All servers recovered" : "Recovery unverified"}</h4>
-            <p>{recovered
-              ? `After restarting from disk, all ${Shards * 3} servers held the expected rows. Reading the keys again confirmed the results.`
-              : "The test did not confirm that every server restored the expected rows and that reads succeeded after restart."}</p>
-          </section>
-        </div>
-        <section className="report-counts">
-          <h4>Recorded events</h4>
-          <dl>
-            {eventCounts.map(([kind, label]) => (
-              <div key={kind}>
-                <dt>{label}</dt>
-                <dd>{(report.Counts[kind] || 0).toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      </div>
-      <p className="report-scope">
-        <strong>What this test covers</strong> This run uses the real Raft code and disk logs.
-        One process simulates time and network faults. The result applies only to this sequence
-        and excludes physical power loss and real network outages.
-      </p>
+      <dl className="report-counts">
+        {eventCounts.map(([kind, label]) => (
+          <div key={kind}>
+            <dt>{label}</dt>
+            <dd>{(report.Counts[kind] || 0).toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
       <details className="report-extra">
         <DisclosureSummary>Verification log</DisclosureSummary>
-        <p>Porcupine checks each shard’s request history, including retries. The runner then restarts every replica and checks its data.</p>
+        <p>This run used real Raft code and disk logs with simulated time and network faults. It checks this sequence only.</p>
         <ul>{report.Checks.map((check) => <li key={check}>{check}</li>)}</ul>
       </details>
-      <details className="report-extra" onToggle={event => { if (!event.currentTarget.open) setCopyStatus(""); }}>
-        <DisclosureSummary>Repeat this test</DisclosureSummary>
-        <p>Use seed {Seed} and {Operations.toLocaleString()} {Operations === 1 ? "operation" : "operations"} with the same code version, or run this from the project root.</p>
-        <div className="report-command">
-          <code>{command}</code>
-          <button type="button" className="pill-button" onClick={copyCommand}>Copy command</button>
-        </div>
-        <p role="status">{copyStatus}</p>
-        <p>Compare the logical trace fingerprints to check whether two runs followed the same sequence.</p>
-        <code className="report-trace">SHA-256 · {report.TraceSHA256}</code>
-      </details>
-    </details>
+    </div>
+  );
+}
+
+function RepeatTest({ report }: { report: Report }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const { Seed, Operations, Shards } = report.Config;
+  const command = `go run ./17-sharded-raft-kv -mode=verify -seed=${Seed} -operations=${Operations} -verify-shards=${Shards}`;
+
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = window.setTimeout(() => setCopyStatus(""), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  async function copyCommand() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Copy manually");
+    }
+  }
+
+  return (
+    <div className="report-repeat">
+      <p>Run this from the project root with the same code version.</p>
+      <div className="report-command">
+        <code>{command}</code>
+        <button type="button" className="pill-button" onClick={copyCommand}>
+          <span aria-live="polite">{copyStatus || "Copy command"}</span>
+        </button>
+      </div>
+      {report.TraceSHA256 && <details className="report-extra">
+        <DisclosureSummary>Compare trace fingerprints</DisclosureSummary>
+        <p>Matching fingerprints mean the runs followed the same logical sequence.</p>
+        <code>SHA-256 · {report.TraceSHA256}</code>
+      </details>}
+    </div>
   );
 }
 
@@ -314,6 +295,7 @@ export function FailureLab() {
     report.Checks.filter((check) => check.includes("after full restart"))
       .length === report.Config.Shards;
 
+  const serverCount = (report?.Config.Shards ?? 0) * 3;
   const hasFaults = report && ["crash", "partition", "drop", "delay", "reply-loss"].some(
     (kind) => report.Counts[kind] > 0,
   );
@@ -321,10 +303,7 @@ export function FailureLab() {
   return (
     <section className="failure-lab" aria-label="Seeded failure testing">
       <div className="test-setup">
-        <div className="console-intro">
-          <h2>Can the database recover?</h2>
-          <p>Simulate failures without changing your live data.</p>
-        </div>
+        <h2>Simulate crashes and network splits</h2>
         <form
           className="test-controls"
           onSubmit={(event) => {
@@ -350,7 +329,7 @@ export function FailureLab() {
             disabled={busy || loading}
             invalid={!validSeed}
           />
-          <button disabled={loading || busy || !valid} className="pill-button primary">
+          <button disabled={loading || busy || !valid} className="pill-button primary" title="Run in a separate database. Your live data stays untouched.">
             {busy ? "Running…" : "Run test"}
           </button>
           <p id="seed-help" role="tooltip">
@@ -371,44 +350,30 @@ export function FailureLab() {
         </div>
       )}
       {!report && !busy && !loading && !error && (
-        <div className="failure-stage replay-scene py-10 text-center">
-          <p className="text-xs font-medium text-gray-500">Example</p>
-          <h3 className="mt-1 text-xl font-semibold tracking-tight">The leader goes offline</h3>
-          <p className="mx-auto mt-1 max-w-xl px-3 text-balance text-sm text-gray-600">
-            The other two servers can elect a new leader and keep taking requests.
-          </p>
-          <div className="mx-auto my-10 grid w-full max-w-xl grid-cols-3">
-            {["Offline", "New leader", "Follower"].map((role, index) => (
-              <div key={role}>
-                <div className={`replay-rack mb-2 ${index === 0 ? "opacity-25 grayscale" : ""}`}>
-                  <ReplicaArtwork compact />
-                </div>
-                <p className="text-sm font-semibold">Server {index + 1}</p>
-                <p className={`text-ui-13 ${index === 1 ? "text-brand" : "text-gray-500"}`}>{role}</p>
-              </div>
-            ))}
-          </div>
-          <p className="mx-auto max-w-md text-sm text-gray-600">
-            Run a test to replay the failures and see if every server restores the expected rows after a restart.
-          </p>
-        </div>
+        // Three highlights and their surrounding role changes from seed 42,
+        // 1,000 operations, Shard 2, ticks 240–320. No test runs on page load.
+        <FailureTimeline example events={example.Events} states={example.States} ticks={example.Ticks} />
       )}
       {report && !busy && (
         <>
-          <div className="test-result" role="status" aria-label="Final test result">
-            <div className="test-verdict" data-passed={passed}>
-              <strong>
-                <CheckIcon passed={passed} />
-                {passed ? "Test passed" : report.Status === "inconclusive" ? "Inconclusive" : "Test failed"}
-              </strong>
-            </div>
-            <span>
-              <strong>{report.Completed.toLocaleString()} of {report.Generated.toLocaleString()}</strong>{" "}
-              {report.Generated === 1 ? "request" : "requests"} completed
-            </span>
-            <span>{recovered
-              ? <><strong>{report.Config.Shards * 3} servers</strong> recovered</>
-              : "Recovery unverified"}</span>
+          <div role="status" aria-label="Final test result">
+            <dl className="test-result">
+              <div>
+                <dt>Result</dt>
+                <dd className="test-verdict" data-passed={passed}>
+                  <CheckIcon passed={passed} />
+                  {passed ? "Passed" : report.Status === "inconclusive" ? "Inconclusive" : "Failed"}
+                </dd>
+              </div>
+              <div>
+                <dt>Requests completed</dt>
+                <dd>{report.Completed.toLocaleString()} <span>of {report.Generated.toLocaleString()}</span></dd>
+              </div>
+              <div>
+                <dt>Servers recovered</dt>
+                <dd>{recovered ? <>{serverCount} <span>of {serverCount}</span></> : "Unverified"}</dd>
+              </div>
+            </dl>
           </div>
           {report.Unresolved > 0 && (
             <p className="mt-2 text-ui-13 text-amber-800">
@@ -426,9 +391,9 @@ export function FailureLab() {
             events={report.Events}
             states={report.States}
             ticks={report.Ticks}
+            reportPanel={<TestReport report={report} consistent={consistent} recovered={recovered} />}
+            repeatPanel={<RepeatTest report={report} />}
           />
-
-          <TestReport report={report} consistent={consistent} recovered={recovered} />
         </>
       )}
     </section>

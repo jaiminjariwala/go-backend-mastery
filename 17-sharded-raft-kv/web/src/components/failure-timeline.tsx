@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { DisclosureSummary } from "./disclosure-summary";
+import { type ReactNode, useId, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { PlaybackIcon } from "./playback-icon";
-import { ReplicaArtwork } from "./replica-artwork";
-import { PillButtons } from "./pill-buttons";
+import { Chevron } from "./chevron";
+import { ReplayToggle } from "./replay-toggle";
 import { ReplaySpeed } from "./replay-speed";
 
 export type ReplayEvent = {
@@ -29,7 +28,7 @@ export type ReplayState = {
     Role: string;
     Up: boolean;
     Isolated: boolean;
-    Rows: Record<string, string>;
+    Rows: Record<string, string | undefined>;
   }[];
 };
 // A heal can end a split, a delay or a crash. Name a restart only when
@@ -86,7 +85,7 @@ const messageNames: Record<string, string> = {
   ballot: "Vote response",
   snapshot: "Snapshot",
 };
-function explanation(e: TimelineEvent, state?: ReplayState) {
+function explanation(e: TimelineEvent, state?: ReplayState, next?: TimelineEvent) {
   // A partitioned leader can still believe it leads until a newer term reaches it.
   if (state && (e.Kind === "leader" || e.Kind === "heal")) {
     const leaders = state.Servers.filter(server => server.Up && server.Role === "leader")
@@ -100,26 +99,30 @@ function explanation(e: TimelineEvent, state?: ReplayState) {
   }
   switch (e.Kind) {
     case "crash":
-      if (state?.Servers.filter(s => s.Up && !s.Isolated && s.Role === "follower").length === 2) {
-        return "Both remaining servers must vote for the same leader.";
+      if (next?.Kind === "leader" && next.Tick > e.Tick) {
+        const elapsed = next.Tick - e.Tick;
+        return `Server ${next.From + 1} became leader ${elapsed} ${elapsed === 1 ? "tick" : "ticks"} later.`;
       }
-      return "When it restarts, the server will rebuild its rows from disk.";
+      if (state?.Servers.filter(s => s.Up && !s.Isolated && s.Role === "follower").length === 2) {
+        return "Both remaining servers must agree on a new leader.";
+      }
+      return "It will reload its rows on restart.";
     case "partition":
-      return "The server is running but can’t reach its peers.";
+      return "It can’t reach the other two servers.";
     case "leader":
-      return "The leader needs one other server to confirm each write.";
+      return "Each write needs a second server’s approval.";
     case "heal":
       return e.restarted !== undefined
-        ? "The server rebuilt its rows from the log on disk."
-        : "The servers can exchange messages normally again.";
+        ? "Rows restored from disk."
+        : "The servers can communicate again.";
     case "snapshot":
-      return "A snapshot saves rows and request IDs so the server can discard old log entries.";
+      return "Saved rows and request IDs replace old log entries.";
     case "drop":
-      return `Server ${e.To + 1} missed the ${messageNames[e.Detail]?.toLowerCase() || "message"}. The sender can try again.`;
+      return `Server ${e.From + 1} sent a ${messageNames[e.Detail]?.toLowerCase() || "message"}, but Server ${e.To + 1} didn’t receive it.`;
     case "delay":
       return "A long wait for messages can trigger a new election.";
     case "drain":
-      return "The test has stopped introducing failures. Pending requests can finish.";
+      return "No more failures will interrupt the remaining requests.";
     case "reply-loss":
       return "The client retries with the same ID to avoid applying a change twice.";
     case "reply-loss-armed":
@@ -227,7 +230,11 @@ function eventSummary(event: TimelineEvent) {
   return eventTitle(event);
 }
 
-function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
+function EventTimeline({ recorded, states, events, selected, end, onSeek, example, all, playing, children }: {
+  example: boolean;
+  all: boolean;
+  playing: boolean;
+  children: ReactNode;
   recorded: TimelineEvent[];
   states?: ReplayState[];
   events: TimelineEvent[];
@@ -237,21 +244,21 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
 }) {
   const current = events[selected];
   const shard = current.Shard;
-  const servers = current.State === undefined ? undefined : states?.[current.State]?.Servers;
+  const state = current.State === undefined ? undefined : states?.[current.State];
+  const servers = state?.Servers;
   const plot = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [full, setFull] = useState(false);
   const [center, setCenter] = useState(current.Tick);
   const hasServers = !!servers?.length;
   const [hover, setHover] = useState<{ tick: number; id: number } | null>(null);
-  const { tracks, indexes, changes } = useMemo(() => {
-    const indexes: number[] = [], changes: number[] = [];
+  const { tracks, indexes } = useMemo(() => {
+    const indexes: number[] = [];
     events.forEach((e, i) => {
       if (e.Shard !== shard) return;
       indexes.push(i);
-      if (milestones.has(e.Kind)) changes.push(i);
     });
-    return { tracks: serverHistory(recorded, states ?? [], shard, end), indexes, changes };
+    return { tracks: serverHistory(recorded, states ?? [], shard, end), indexes };
   }, [recorded, states, events, shard, end]);
 
   useLayoutEffect(() => {
@@ -264,13 +271,14 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
   // Keep the scale stable through a failure, election and recovery. Move the
   // window only when playback approaches its edge or jumps to a new incident.
   const span = full ? end : Math.min(end, nearbyTicks);
-  const start = Math.max(0, Math.min(end - span, Math.round(center / 10) * 10 - span / 2));
+  const start = example ? end - span : Math.max(0, Math.min(end - span, Math.round(center / 10) * 10 - span / 2));
   const through = start + span;
   useLayoutEffect(() => {
+    if (example) return;
     if ((start > 0 && current.Tick < start + 7) || (through < end && current.Tick > through - 7)) {
       setCenter(current.Tick);
     }
-  }, [start, through, current.Tick, end]);
+  }, [start, through, current.Tick, end, example]);
   useEffect(() => { setHover(null); }, [events, shard, start, through]);
   const x = (tick: number) => (tick - start) / span * 100;
   // Clip the bars to the visible ticks so both ends retain their outline.
@@ -285,13 +293,31 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
     const id = rows[Math.max(0, Math.min(rows.length - 1, row))].ID;
     return { tick: start + fraction * span, id };
   };
-  const preview = hover && visible.length
-    ? events[nearbyEvent(events, visible, hover.tick)] : null;
-  const interval = hover && tracks.get(hover.id)?.find(part =>
-    part.from <= hover.tick && (part.to > hover.tick || part.to === end && hover.tick === end)
-  );
-  const earlier = changes.filter(i => i < selected).at(-1);
-  const later = changes.find(i => i > selected);
+  const intervalAt = ({ id, tick }: { id: number; tick: number }) =>
+    tracks.get(id)?.find(part => part.from <= tick && (part.to > tick || part.to === end && tick === end));
+  function targetAt(point: { id: number; tick: number }) {
+    // In a close-up a fault or leader bar points to the event that began it.
+    // Full-run and message-level seeking stay chronological.
+    const part = intervalAt(point);
+    if (!full && !all && part && part.from >= start) {
+      const event = visible.find(i => {
+        const e = events[i];
+        if (e.Tick !== part.from) return false;
+        if (e.restarted === point.id) return true;
+        return e.From === point.id && (
+          (part.status === "stopped" && e.Kind === "crash") ||
+          (part.status === "isolated" && e.Kind === "partition") ||
+          (part.status === "leader" && e.Kind === "leader")
+        );
+      });
+      if (event !== undefined) return event;
+    }
+    return nearbyEvent(events, visible, point.tick);
+  }
+  const preview = hover && visible.length ? events[targetAt(hover)] : null;
+  const interval = hover && intervalAt(hover);
+  const next = current.Kind === "crash"
+    ? indexes.find(i => i > selected && milestones.has(events[i].Kind)) : undefined;
   const steps = tickLabels(start, through, width);
 
   // Label only the visible part. Leave room for the playhead and include
@@ -324,11 +350,115 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
     );
   }
 
-  if (!hasServers && earlier === undefined && later === undefined) return null;
   return (
     <section className="event-timeline" aria-label="Test timeline">
-      <header className="history-heading">
-        <h4>{hasServers ? "Server history" : "Changes"} <span>Shard {shard + 1}</span></h4>
+      <header className="replay-heading">
+        <div aria-live={playing ? "off" : "polite"} aria-atomic="true">
+          <div className="replay-title">
+            <h3>{eventTitle(current)}</h3>
+            <span>Shard {shard + 1}</span>
+          </div>
+          <p>{explanation(current, state, next === undefined ? undefined : events[next])}</p>
+        </div>
+        {example ? <span className="example-label">Example replay</span> : hasServers && end > nearbyTicks && (
+          <ReplayToggle label="Timeline range" options={["Nearby", "Full run"]} second={full}
+            onChange={showFull => {
+              if (!showFull) setCenter(current.Tick);
+              setFull(showFull);
+            }} />
+        )}
+      </header>
+      {hasServers ? (
+        <div className="history-chart">
+          <div className="history-labels">
+            {servers.map(server => (
+              <div key={server.ID}>
+                <strong>Server {server.ID + 1}</strong>
+                <span className="sr-only">{roleLabel(server)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="history-plot" ref={plot} role="slider" tabIndex={0}
+            aria-label={`Shard ${shard + 1} timeline. Use arrow keys to move between events`}
+            aria-valuemin={1} aria-valuemax={indexes.length}
+            aria-valuenow={indexes.indexOf(selected) + 1}
+            aria-valuetext={`Tick ${current.Tick.toLocaleString()} · ${eventSummary(current)}`}
+            aria-description="A tick is one step in the simulation."
+            onKeyDown={e => {
+              const at = indexes.indexOf(selected);
+              const next: Record<string, number> = {
+                ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1,
+                Home: 0, End: indexes.length - 1,
+              };
+              if (e.key === "Escape") setHover(null);
+              if (!Object.hasOwn(next, e.key)) return;
+              e.preventDefault();
+              setHover(null);
+              onSeek(indexes[Math.max(0, Math.min(next[e.key], indexes.length - 1))]);
+            }}
+            onPointerDown={e => {
+              if (!e.isPrimary || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              onSeek(selected);
+              setHover(hitTest(e, servers));
+            }}
+            onPointerMove={e => { if (e.isPrimary) setHover(hitTest(e, servers)); }}
+            onPointerLeave={() => setHover(null)}
+            onPointerCancel={() => setHover(null)}
+            onPointerUp={e => {
+              if (!e.isPrimary || e.button !== 0 || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              setHover(null);
+              if (visible.length) onSeek(targetAt(hitTest(e, servers)));
+            }}
+          >
+            <div className="history-scale" aria-hidden="true">
+              {steps.map(tick => (
+                <div key={tick} style={{ left: `${x(tick)}%` }}>
+                  <span>{tick.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+            <div className="history-strips" data-dense={span > nearbyTicks} aria-hidden="true">
+              {servers.map(server => (
+                <div className="history-row" key={`${shard}-${server.ID}`}>
+                  <div className="history-window">
+                    {tracks.get(server.ID)?.map(part => (
+                      <span key={part.from} data-status={part.status}
+                        data-gap={part.from > start && span <= nearbyTicks}
+                        data-preview={part === interval && server.ID === hover?.id}
+                        style={{ left: `${inPlot(part.from)}%`, right: `${100 - inPlot(part.to)}%` }}>
+                        {intervalLabel(part)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="history-head" aria-hidden="true" style={{ left: `${x(current.Tick)}%` }}>
+              <span style={{ left: Math.min(0, width * (1 - x(current.Tick) / 100) - 43) }}>
+                Tick {current.Tick.toLocaleString()}
+              </span>
+            </div>
+            {hover && preview && (
+              <div className="history-peek" aria-hidden="true"
+                style={{ "--at": `${x(hover.tick)}%` } as React.CSSProperties}>
+                <div>
+                  {interval && (
+                    <strong>
+                      <span data-status={interval.status} />
+                      Server {hover.id + 1} · {descriptions[interval.status]}
+                      <small>{interval.from.toLocaleString()}–{interval.to.toLocaleString()}</small>
+                    </strong>
+                  )}
+                  <span>Jump to {preview.Tick.toLocaleString()}<span> · {eventSummary(preview)}</span></span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : <p className="no-history">This event has no recorded server states.</p>}
+      <div className="replay-toolbar">
+        {children}
         {hasServers && (
           <ul className="history-legend" aria-label="Server states">
             {Object.entries(descriptions).map(([key, title]) => (
@@ -336,296 +466,55 @@ function EventTimeline({ recorded, states, events, selected, end, onSeek }: {
             ))}
           </ul>
         )}
-        {hasServers && end > nearbyTicks && (
-          <div className="history-range" role="group" aria-label="Timeline range">
-            <PillButtons items={[["nearby", "Nearby"], ["full", "Full run"]]}
-              value={full ? "full" : "nearby"} onSelect={value => {
-                setCenter(current.Tick);
-                setFull(value === "full");
-              }} />
-          </div>
-        )}
-      </header>
-      {hasServers && (
-        <>
-          <div className="history-chart">
-            <div className="history-labels">
-              {servers.map(server => (
-                <div key={server.ID}>
-                  <strong>Server {server.ID + 1}</strong>
-                  <span className="sr-only">{roleLabel(server)}</span>
-                </div>
-              ))}
-            </div>
-            <div className="history-plot" ref={plot} role="slider" tabIndex={0}
-              aria-label={`Shard ${shard + 1} timeline. Use arrow keys to move between events`}
-              aria-valuemin={1} aria-valuemax={indexes.length}
-              aria-valuenow={indexes.indexOf(selected) + 1}
-              aria-valuetext={`Tick ${current.Tick.toLocaleString()} · ${eventSummary(current)}`}
-              onKeyDown={e => {
-                const at = indexes.indexOf(selected);
-                const next: Record<string, number> = {
-                  ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1,
-                  Home: 0, End: indexes.length - 1,
-                };
-                if (e.key === "Escape") setHover(null);
-                if (!Object.hasOwn(next, e.key)) return;
-                e.preventDefault();
-                setHover(null);
-                onSeek(indexes[Math.max(0, Math.min(next[e.key], indexes.length - 1))]);
-              }}
-              onPointerDown={e => {
-                if (!e.isPrimary || e.button !== 0) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                onSeek(selected);
-                setHover(hitTest(e, servers));
-              }}
-              onPointerMove={e => { if (e.isPrimary) setHover(hitTest(e, servers)); }}
-              onPointerLeave={() => setHover(null)}
-              onPointerCancel={() => setHover(null)}
-              onPointerUp={e => {
-                if (!e.isPrimary || e.button !== 0 || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                setHover(null);
-                if (visible.length) onSeek(nearbyEvent(events, visible, hitTest(e, servers).tick));
-              }}
-            >
-              <div className="history-scale" aria-hidden="true">
-                {steps.map(tick => (
-                  <div key={tick} style={{ left: `${x(tick)}%` }}>
-                    <span>{tick.toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="history-strips" data-dense={span > nearbyTicks} aria-hidden="true">
-                {servers.map(server => (
-                  <div className="history-row" key={`${shard}-${server.ID}`}>
-                    <div className="history-window">
-                      {tracks.get(server.ID)?.map(part => (
-                        <span key={part.from} data-status={part.status}
-                          data-gap={part.from > start && span <= nearbyTicks}
-                          data-preview={part === interval && server.ID === hover?.id}
-                          style={{ left: `${inPlot(part.from)}%`, right: `${100 - inPlot(part.to)}%` }}>
-                          {intervalLabel(part)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="history-head" aria-hidden="true" style={{ left: `${x(current.Tick)}%` }}>
-                <span style={{ left: Math.min(0, width * (1 - x(current.Tick) / 100) - 43) }}>
-                  Tick {current.Tick.toLocaleString()}
-                </span>
-              </div>
-              {hover && preview && (
-                <div className="history-peek" aria-hidden="true"
-                  style={{ "--at": `${x(hover.tick)}%` } as React.CSSProperties}>
-                  <div>
-                    {interval && (
-                      <strong>
-                        <span data-status={interval.status} />
-                        Server {hover.id + 1} · {descriptions[interval.status]}
-                        <small>{interval.from.toLocaleString()}–{interval.to.toLocaleString()}</small>
-                      </strong>
-                    )}
-                    <span>Jump to {preview.Tick.toLocaleString()}<span> · {eventSummary(preview)}</span></span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-      {(earlier !== undefined || later !== undefined) && (
-        <div className="history-steps">
-          {[earlier, later].map((i, side) => i !== undefined && (
-            <button type="button" key={side} data-next={side === 1} onClick={() => onSeek(i)}
-              aria-label={`${side ? "Next" : "Previous"} change · ${eventTitle(events[i])}, tick ${events[i].Tick}`}>
-              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" aria-hidden="true">
-                <path d={side ? "m6 3 5 5-5 5" : "m10 3-5 5 5 5"} />
-              </svg>
-              <span>{eventTitle(events[i])}</span>
-              <small>{events[i].Tick.toLocaleString()}</small>
-            </button>
-          ))}
-        </div>
-      )}
+      </div>
     </section>
   );
 }
 
-function ServerData({ event, state }: { event: TimelineEvent; state: ReplayState }) {
+function ServerData({ state }: { state: ReplayState }) {
+  const [log, setLog] = useState(false);
+  const online = state.Servers.filter(server => server.Up);
+  const keys = [...new Set(online.flatMap(server => Object.keys(server.Rows)))]
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const stats = [
+    ["Term", "Term"], ["Committed", "Commit"],
+    ["Retained log", "LogEntries"], ["Snapshot through", "SnapshotIndex"],
+  ] as const;
+  const rows = log
+    ? stats.map(([label, field]) => ({ label, read: (server: Replica) => server[field] }))
+    : keys.map(key => ({ label: key, read: (server: Replica) => server.Rows[key] }));
   return (
-    <details className="test-more">
-      <DisclosureSummary>Server data</DisclosureSummary>
-      <div className="data-context">
-        Shard {event.Shard + 1} · Tick {event.Tick.toLocaleString()}
-        {event.Index > 0 && ` · ${event.Kind === "leader" ? "Commit" : "Log entry"} ${event.Index.toLocaleString()}`}
-      </div>
-      <div className="recorded-rows">
-        {state.Servers.map(server => {
-          const rows = Object.entries(server.Rows).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
-          return (
-            <article key={server.ID}>
-              <h4>Server {server.ID + 1}</h4>
-              {server.Up ? (
-                <>
-                  <div className="replay-rows" tabIndex={rows.length > 3 ? 0 : undefined}
-                    role="region" aria-label={`Server ${server.ID + 1} · ${rows.length} recorded rows`}>
-                    <table aria-label={`Server ${server.ID + 1} recorded rows`}>
-                      <thead>
-                        <tr><th>Key</th><th>Value</th></tr>
-                      </thead>
-                      <tbody>
-                        {rows.map(([key, value]) => (
-                          <tr key={key}><td>{key}</td><td>{value}</td></tr>
-                        ))}
-                        {!rows.length && <tr><td colSpan={2}>No rows yet</td></tr>}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="replay-commit">
-                    {rows.length} {rows.length === 1 ? "row" : "rows"}
-                  </p>
-                </>
-              ) : (
-                <div className="replay-offline">
-                  <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.55"
-                    fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="2.5" y="11" width="19" height="8" rx="2.5" />
-                    <path d="m3 12 3.5-6a2 2 0 0 1 1.8-1h7.4a2 2 0 0 1 1.8 1l3.5 6M6 15h.1m3 0h.1" />
-                  </svg>
-                  <strong>Offline</strong>
-                  <span>Log saved on disk</span>
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      <table className="event-replicas" aria-label={`Shard ${event.Shard + 1} at tick ${event.Tick}`}>
-        <thead>
-          <tr>
-            <th scope="col">Replica</th>
-            <th scope="col">Term</th>
-            <th scope="col">Committed</th>
-            <th scope="col">Retained log</th>
-            <th scope="col">Snapshot through</th>
-          </tr>
-        </thead>
-        <tbody>
-          {state.Servers.map(s => (
-            <tr key={s.ID}>
-              <th scope="row">Server {s.ID + 1}</th>
-              {s.Up ? (
-                <>
-                  <td>{s.Term}</td>
-                  <td>{s.Commit}</td>
-                  <td>{s.LogEntries}</td>
-                  <td>{s.SnapshotIndex}</td>
-                </>
-              ) : <td colSpan={4}>Offline</td>}
+    <div className="replica-data">
+      <ReplayToggle label="Server data view" options={["Rows", "Raft log"]} second={log} onChange={setLog} />
+      <div className="replica-grid" tabIndex={0} role="region" aria-label="Compare servers">
+        <table aria-label={log ? "Raft log by server" : "Saved values by server"}>
+          <thead>
+            <tr>
+              <th scope="col">{log ? "State" : "Key"}</th>
+              {state.Servers.map(server => (
+                <th scope="col" key={server.ID}>
+                  Server {server.ID + 1}
+                  <small>{server.Up ? roleLabel(server) : "Offline"}</small>
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </details>
-  );
-}
-
-// Measure the artwork instead of guessing where each server sits. This keeps
-// the recorded message connected to its endpoints as the layout changes.
-function PeerReplayLinks({
-  event,
-  anchors,
-  container,
-  duration,
-  reduced,
-}: {
-  event: ReplayEvent;
-  anchors: React.RefObject<(HTMLDivElement | null)[]>;
-  container: React.RefObject<HTMLDivElement | null>;
-  duration: number;
-  reduced: boolean;
-}) {
-  const [route, setRoute] = useState<{
-    path: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  useEffect(() => {
-    const measure = () => {
-      const root = container.current?.getBoundingClientRect();
-      const from = anchors.current[event.From]?.getBoundingClientRect();
-      const to = anchors.current[event.To]?.getBoundingClientRect();
-      if (!root || !from || !to) return;
-      const right = to.x > from.x;
-      const x1 = (right ? from.right : from.left) - root.left;
-      const x2 = (right ? to.left : to.right) - root.left;
-      const y1 = from.top + from.height / 2 - root.top;
-      const y2 = to.top + to.height / 2 - root.top;
-      const bend =
-        Math.min(y1, y2) - (Math.abs(event.To - event.From) > 1 ? 66 : 38);
-      const dx = (x2 - x1) * 0.35;
-      setRoute({
-        path: `M ${x1} ${y1} C ${x1 + dx} ${bend}, ${x2 - dx} ${bend}, ${x2} ${y2}`,
-        x: (x1 + x2) / 2,
-        y: (y1 + y2) / 8 + bend * 0.75,
-      });
-    };
-    const observer = new ResizeObserver(measure);
-    if (container.current) observer.observe(container.current);
-    anchors.current.forEach((anchor) => {
-      if (anchor) observer.observe(anchor);
-    });
-    measure();
-    return () => observer.disconnect();
-  }, [event.From, event.To, anchors, container]);
-  if (!route) return null;
-  const dropped = event.Kind === "drop";
-  return (
-    <svg
-      className="pointer-events-none absolute inset-0 size-full overflow-visible"
-      role="img"
-      aria-label={`${event.Detail}: Server ${event.From + 1} to Server ${event.To + 1}, ${dropped ? "dropped" : "delivered"}`}
-    >
-      <path d={route.path} fill="none" stroke="#dce2ea" strokeWidth="1.5" />
-      <motion.path
-        d={route.path}
-        fill="none"
-        stroke={dropped ? "#c85353" : "#2962cd"}
-        strokeWidth="2"
-        strokeLinecap="round"
-        initial={reduced ? false : { pathLength: 0 }}
-        animate={{ pathLength: dropped ? .5 : 1 }}
-        transition={{ duration: reduced ? 0 : duration, ease: "easeInOut" }}
-      />
-      {dropped && (
-        <motion.g
-          initial={{ opacity: reduced ? 1 : 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: reduced ? 0 : duration, duration: 0.15 }}
-        >
-          <circle cx={route.x} cy={route.y} r="10" fill="white" />
-          <path
-            d={`M ${route.x - 4} ${route.y - 4} l 8 8 M ${route.x + 4} ${route.y - 4} l -8 8`}
-            stroke="#c85353"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </motion.g>
-      )}
-      <text
-        x={route.x}
-        y={route.y - 16}
-        stroke="white" strokeWidth="5" paintOrder="stroke"
-        textAnchor="middle"
-        fill={dropped ? "#c85353" : "#64748b"}
-        fontSize="11"
-      >
-        {messageNames[event.Detail] || event.Detail}
-      </text>
-    </svg>
+          </thead>
+          <tbody>
+            {!rows.length && <tr><td colSpan={state.Servers.length + 1}>{online.length ? "No rows yet" : "All servers offline"}</td></tr>}
+            {rows.map(({ label, read }) => (
+              <tr key={label} data-different={!log && new Set(online.map(server => read(server))).size > 1}>
+                <th scope="row">{label}</th>
+                {state.Servers.map(server => (
+                  <td key={server.ID} data-offline={!server.Up}>
+                    {server.Up ? read(server) ?? <span aria-label="Missing key">—</span> : <span aria-label="Offline">—</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -750,19 +639,51 @@ function ReplayQueue({ events, selected, onSeek }: {
   );
 }
 
+function ReplayDetails({ panels }: { panels: Record<string, ReactNode> }) {
+  const [active, setActive] = useState<string | null>(null);
+  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const open = active && panels[active] ? active : null;
+
+  useLayoutEffect(() => {
+    if (open) group.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "instant" : "smooth" });
+  }, [open, reduce]);
+
+  return (
+    <div className="replay-details" ref={group}>
+      <div className="replay-tools">
+        {Object.keys(panels).map(label => panels[label] && (
+          <button key={label} type="button" aria-expanded={open === label} aria-controls={id}
+            onClick={() => setActive(open === label ? null : label)}>
+            {label}<Chevron />
+          </button>
+        ))}
+      </div>
+      <section id={id} hidden={!open} aria-label={open || undefined}>
+        {open && panels[open]}
+      </section>
+    </div>
+  );
+}
+
 // This is a read-only recording, not a controller for the running live database.
 // State references come from the runner; no row or role is inferred from a UI timer.
 export function FailureTimeline({
   events: rawEvents,
   states,
   ticks,
+  example = false,
+  reportPanel,
+  repeatPanel,
 }: {
+  example?: boolean;
+  reportPanel?: ReactNode;
+  repeatPanel?: ReactNode;
   events: ReplayEvent[];
   states?: ReplayState[];
   ticks?: number;
 }) {
-  const replicaAnchors = useRef<(HTMLDivElement | null)[]>([]);
-  const replicaContainer = useRef<HTMLDivElement | null>(null);
   const recorded = useMemo(() => describeRestarts(rawEvents, states), [rawEvents, states]);
   const highlights = useMemo(() => recorded.filter(e => milestones.has(e.Kind)), [recorded]);
   const [all, setAll] = useState(!highlights.length),
@@ -784,12 +705,10 @@ export function FailureTimeline({
         );
   });
   const [speed, setSpeed] = useState(1400);
-  const reduceMotion = useReducedMotion();
   const events = all ? recorded : highlights;
   const selected = Math.min(position, Math.max(0, events.length - 1));
   const current = events[selected];
-  const state =
-    current?.State === undefined ? undefined : states?.[current.State];
+  const state = current?.State === undefined ? undefined : states?.[current.State];
   const end = Math.max(1, ticks || recorded[recorded.length - 1]?.Tick || 1);
   useEffect(() => {
     if (!playing) return;
@@ -814,106 +733,68 @@ export function FailureTimeline({
     setAll(next);
     seek(index < 0 ? Math.max(0, options.length - 1) : index);
   };
-  if (!current)
-    return (
-      <p className="mt-6 text-sm text-gray-500">
-        No recorded events in this report.
-      </p>
-    );
-  const traffic =
-    ["deliver", "drop"].includes(current.Kind) &&
-    current.From >= 0 &&
-    current.To >= 0;
-
   const action = playing ? "Pause" : selected === events.length - 1 ? "Replay" : "Play";
+  const count = `${(selected + 1).toLocaleString()} / ${events.length.toLocaleString()}`;
   const progress = events.length === 1 ? 100 : (selected / (events.length - 1)) * 100;
+  const reportTools = { "Test report": reportPanel, "Repeat this test": repeatPanel };
+  if (!current) {
+    return (
+      <>
+        <p className="mt-6 text-sm text-gray-500">No recorded events in this report.</p>
+        <ReplayDetails panels={reportTools} />
+      </>
+    );
+  }
 
   return (
-    <>
-      <div className="replay-workspace">
-        <div className="replay-stage">
-          <div className="replay-scene">
-            <div className="replay-heading" aria-live={playing ? "off" : "polite"} aria-atomic="true">
-              <p>Shard {current.Shard + 1} · Tick {current.Tick.toLocaleString()}</p>
-              <div key={`${all}:${selected}`} className="flow-note">
-                <h3>{eventTitle(current)}</h3>
-                <p>{explanation(current, state)}</p>
-              </div>
-            </div>
-            {state ? (
-              <div ref={replicaContainer} className="replay-servers">
-                {traffic && (
-                  <PeerReplayLinks
-                    key={`${selected}:${all}`}
-                    event={current}
-                    anchors={replicaAnchors}
-                    container={replicaContainer}
-                    duration={(speed / 1000) * .7}
-                    reduced={!!reduceMotion}
-                  />
-                )}
-                {state.Servers.map(server => (
-                  <article key={server.ID} className="replay-server" data-role={serverStatus(server)}>
-                    <div
-                      ref={(element) => { replicaAnchors.current[server.ID] = element; }}
-                      className="replay-rack"
-                    >
-                      <ReplicaArtwork compact />
-                    </div>
-                    <h4>Server {server.ID + 1}</h4>
-                    <p className="replay-role">{roleLabel(server)}</p>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="m-auto max-w-sm p-6 text-center text-sm text-gray-500">
-                This report only contains events. Run a new test to see each server’s rows.
-              </p>
-            )}
-          </div>
-
-          <div className="replay-progress" role="group" aria-label="Replay controls">
-            <button className="replay-skip" aria-label="Previous replay event" title="Previous event"
-              disabled={selected === 0} onClick={() => seek(selected - 1)}>
-              <PlaybackIcon action="Previous" />
-            </button>
-            <button className="pill-button primary" aria-label={action} title={action}
-              onClick={() => {
-                if (selected >= events.length - 1) setPosition(0);
-                setPlaying(!playing);
-              }}
-              disabled={events.length < 2}
-            >
-              <PlaybackIcon action={action} />
-            </button>
-            <button className="replay-skip" aria-label="Next replay event" title="Next event"
-              disabled={selected >= events.length - 1} onClick={() => seek(selected + 1)}>
-              <PlaybackIcon action="Next" />
-            </button>
-            <input
-              aria-label="Replay event"
-              aria-valuetext={`${selected + 1} of ${events.length}, ${eventTitle(current)}`}
-              type="range" min={1} max={events.length} value={selected + 1}
-              style={{ "--progress": `${progress}%` } as React.CSSProperties}
-              onChange={(e) => seek(Number(e.target.value) - 1)}
-            />
-            <span>{(selected + 1).toLocaleString()} / {events.length.toLocaleString()}</span>
-            <ReplaySpeed value={speed} onChange={setSpeed} />
-          </div>
+    <div className="replay-workspace">
+      <EventTimeline recorded={recorded} states={states} events={events} selected={selected}
+        end={end} onSeek={seek} example={example} all={all} playing={playing}>
+        <div className="replay-progress" role="group" aria-label="Replay controls">
+          <button className="replay-skip" aria-label="Previous replay event" title="Previous event"
+            disabled={selected === 0} onClick={() => seek(selected - 1)}>
+            <PlaybackIcon action="Previous" />
+          </button>
+          <button className="pill-button primary" aria-label={action} title={action}
+            onClick={() => {
+              if (selected >= events.length - 1) setPosition(0);
+              setPlaying(!playing);
+            }}
+            disabled={events.length < 2}
+          >
+            <PlaybackIcon action={action} />
+          </button>
+          <button className="replay-skip" aria-label="Next replay event" title="Next event"
+            disabled={selected >= events.length - 1} onClick={() => seek(selected + 1)}>
+            <PlaybackIcon action="Next" />
+          </button>
+          <span>{count} {all ? "events" : "highlights"}</span>
+          <ReplaySpeed value={speed} onChange={setSpeed} />
         </div>
-        <aside className="replay-history" aria-label="Event log">
-          <div className="replay-filter" role="group" aria-label="Replay event view">
-            <PillButtons
-              items={highlights.length ? [["moments", "Highlights"], ["all", "All events"]] : [["all", "All events"]]}
-              value={all ? "all" : "moments"}
-              onSelect={(value) => changeMode(value === "all")}
-            />
-          </div>
-          <ReplayQueue events={events} selected={selected} onSeek={seek} />
-        </aside>
-        <EventTimeline recorded={recorded} states={states} events={events} selected={selected} end={end} onSeek={seek} />
-      </div>
-      {state && <ServerData event={current} state={state} />}
-    </>
+      </EventTimeline>
+      {!example && (
+        <ReplayDetails panels={{
+          "Event log": (
+            <div className="replay-history">
+              <div className="event-seek">
+                {highlights.length > 0 && (
+                  <ReplayToggle label="Replay event view" options={["Highlights", "All events"]} second={all} onChange={changeMode} />
+                )}
+                <input
+                  aria-label="Replay event"
+                  aria-valuetext={`${selected + 1} of ${events.length}, ${eventTitle(current)}`}
+                  type="range" min={1} max={events.length} value={selected + 1}
+                  style={{ "--progress": `${progress}%` } as React.CSSProperties}
+                  onChange={(e) => seek(Number(e.target.value) - 1)}
+                />
+              </div>
+              <ReplayQueue events={events} selected={selected} onSeek={seek} />
+            </div>
+          ),
+          "Server data": state && <ServerData state={state} />,
+          ...reportTools,
+        }} />
+      )}
+    </div>
   );
 }
