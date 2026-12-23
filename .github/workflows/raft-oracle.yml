@@ -39,6 +39,8 @@ jobs:
         run: |
           go test -race -timeout 6m ./...
           go vet ./...
+      - name: Test deployment safeguards
+        run: python3 -m unittest discover -s 17-sharded-raft-kv/deploy/oracle/public/auto
       - name: Package the Linux binaries and static console
         working-directory: 17-sharded-raft-kv
         run: bash deploy/oracle/public/package.sh "$RUNNER_TEMP/raft"

@@ -65,29 +65,32 @@ From `web/`, run `npm ci` and `npm run build:concepts`. Copy the contents of `.n
 
 The public console links to the lessons from Concepts and the retry screen. When someone leaves the live console for a lesson, their cluster can expire under the normal idle rule. The private and local consoles keep the lessons available inline.
 
-## Deploy on the existing AMD VM
+## Automatic releases on the existing AMD VM
 
-Build the private controller image first. The public service reuses its executable from `raft-oracle-controller:latest`. It has no access to the private volume. Build from a clean checkout in `17-sharded-raft-kv` on your laptop.
+A push to `main` that changes `17-sharded-raft-kv/`, the root Go module files or the [workflow](../../../../.github/workflows/raft-oracle.yml) runs [Raft public demo](https://github.com/jaiminjariwala/go-backend-mastery/actions/workflows/raft-oracle.yml). The workflow runs the Go race tests, vet and the updater tests. A standard GitHub-hosted Linux runner builds the gateway, Raft binary and static UI, signs their archive with GitHub artifact attestations and updates one [rolling prerelease](https://github.com/jaiminjariwala/go-backend-mastery/releases/tag/raft-oracle). The tag stays at its original commit. Compare the release's `version.json` with the [live version](https://raft.193-122-230-228.sslip.io/version.json) to check rollout.
 
-```sh
-out=$(mktemp -d)
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$out/guest" ./deploy/oracle/guest
-docker build --platform linux/amd64 --target public-site --output "type=local,dest=$out/site" ./web
-chmod 755 "$out/site"
-cp deploy/oracle/public/{Caddyfile,compose.yaml} "$out/"
-```
+The [timer](auto/raft-updater.timer) checks the public version file over outbound HTTPS every three minutes. A busy demo defers the update. The [updater](auto/update.py) verifies the artifact against this repository, workflow, main ref and exact commit, then checks the signed version inside. It rejects stale builds, invalid paths and links. A short public restart switches the three mounts together. The check loads the site over HTTPS, creates a sample session and checks both leaders and all six replicas. On failure it restores the previous files and skips that build until a newer run or attempt. A health-check session expires after two idle minutes.
 
-Point a DNS name at the VM. Allow TCP 443 from the internet and restrict SSH to your own address. Keep all app, controller and replica ports private. Caddy requests and renews its certificate over port 443. No load balancer is needed.
+The updater uses the existing Always Free Micro VM, boot disk, Docker images and certificate volume. It has no Oracle API credentials, GitHub token or inbound listener. The public workflow uses standard runners with build caching disabled. It cannot provision Oracle resources. Keep the repository public and monitor the tenancy's storage and outbound traffic against [Oracle's limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
 
-Transfer the contents of the build directory to `~/raft-public` on the VM. For a running deployment, stop the public stack before replacing its mounted binary. This ends active demos. Keep the certificate volume.
+### Install once on the existing public VM
 
-In that directory on the VM, put `DEMO_HOST=your.dns.name` in `.env` and run the following.
+The installer expects the running `raft-public` Compose project in `/home/ubuntu/raft-public` with the existing DNS name and certificate. It checks the shape, region and current configuration, copies the old Raft executable from the image as a fallback and pins the GitHub CLI by checksum. From a reviewed checkout in `17-sharded-raft-kv`, use your own SSH host alias.
 
 ```sh
-sudo docker compose up -d
-sudo docker compose logs --tail 10 https
+set -o pipefail
+git archive HEAD:17-sharded-raft-kv/deploy/oracle/public | ssh raft-demo '
+  set -eu
+  dir=$(mktemp -d)
+  tar -xf - -C "$dir"
+  sudo -n bash "$dir/auto/install.sh"
+'
 ```
 
-Check the HTTPS link in two browser profiles. Delete Maya in one and read Maya in the other. The second should still return Seattle. The private console should be unchanged.
+After setup the public app needs only TCP 443 inbound. Keep administrative SSH restricted. Host configuration, updater code, the private console and the separate portfolio lessons stay outside automatic app updates.
 
-To take the demo offline, run `sudo docker compose down` from `~/raft-public` and remove only the public HTTPS rule.
+### Check or recover a release
+
+* A green workflow means the build is published. Allow a polling interval and any active demos to finish. On the VM, inspect `systemctl list-timers raft-updater.timer` and `sudo journalctl -u raft-updater.service -n 40`.
+* To retry a rejected version, rerun the workflow on the latest main revision. For a code regression, revert it on main and push. The previous files live in `~/raft-public/.previous`.
+* To pause releases, run `sudo systemctl disable --now raft-updater.timer` and let any active update finish. To resume, use `sudo systemctl enable --now raft-updater.timer`. Stop the timer before deliberately taking the demo offline. From the public project directory, `sudo docker compose down` preserves the certificate volume.

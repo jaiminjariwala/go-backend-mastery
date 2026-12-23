@@ -9,6 +9,7 @@ services:
     networks: [isolated]
     volumes:
       - ./guest:/guest:ro
+      - ./raft:/raft:ro
     tmpfs:
       - /tmp:size=100m,mode=1777,nosuid,nodev,noexec
     read_only: true

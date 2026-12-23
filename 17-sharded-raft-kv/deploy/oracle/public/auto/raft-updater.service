@@ -1,0 +1,26 @@
+[Unit]
+Description=Verify and install the latest public Raft release when idle
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/raft-public
+StateDirectory=raft-updater
+Environment=HOME=/var/lib/raft-updater GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1 GOMAXPROCS=1
+ExecStart=/usr/bin/python3 -I /usr/local/lib/raft-updater/update.py
+TimeoutStartSec=8min
+CPUQuota=35%
+MemoryMax=180M
+TasksMax=64
+Nice=10
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/raft-public
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

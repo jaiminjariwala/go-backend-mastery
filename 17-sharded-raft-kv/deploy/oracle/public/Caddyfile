@@ -18,6 +18,8 @@
 		}
 	}
 	encode gzip
+	@entry path / /index.html /version.json
+	header @entry Cache-Control "no-cache"
 	header {
 		-Server
 		X-Content-Type-Options nosniff
