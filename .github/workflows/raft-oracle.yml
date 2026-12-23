@@ -1,0 +1,79 @@
+name: Raft public demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '17-sharded-raft-kv/**'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/raft-oracle.yml'
+  workflow_dispatch:
+
+# Finish publishing a release before starting another. Only the latest queued push matters.
+concurrency:
+  group: raft-oracle-main
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.repository == 'jaiminjariwala/go-backend-mastery' && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Test Raft and session isolation
+        working-directory: 17-sharded-raft-kv
+        run: |
+          go test -race -timeout 6m ./...
+          go vet ./...
+      - name: Package the Linux binaries and static console
+        working-directory: 17-sharded-raft-kv
+        run: bash deploy/oracle/public/package.sh "$RUNNER_TEMP/raft"
+      - name: Attest the release with GitHub's short-lived identity
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/raft/raft.tar.gz
+          create-storage-record: false
+      - name: Update the rolling prerelease and publish the version marker last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/raft"
+          cp "$BUNDLE" raft.sigstore.json
+          gh attestation verify raft.tar.gz --bundle raft.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/raft-oracle.yml" --deny-self-hosted-runners
+          export GH_REPO="$GITHUB_REPOSITORY"
+          if gh release view raft-oracle --json tagName >/dev/null 2>&1; then
+            if gh release view raft-oracle --json assets --jq '.assets[].name' | grep -qx version.json; then
+              gh release download raft-oracle -p version.json -O previous.json
+            fi
+            if [[ -f previous.json ]] && (( $(jq -r .run previous.json) > GITHUB_RUN_NUMBER )); then
+              echo 'A newer push has already been published.'
+              exit 0
+            fi
+            gh release upload raft-oracle raft.tar.gz raft.sigstore.json --clobber
+            gh release upload raft-oracle version.json --clobber
+          else
+            gh release create raft-oracle --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title 'Raft public demo (rolling)' \
+              --notes 'Current signed build of the Oracle demo. See version.json for the packaged source revision. The tag marks the original setup.' \
+              raft.tar.gz raft.sigstore.json version.json
+          fi
+          echo "Published $GITHUB_SHA. Check https://raft.193-122-230-228.sslip.io/version.json after the next idle update." >> "$GITHUB_STEP_SUMMARY"
