@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -31,11 +32,14 @@ type session struct {
 	calls, changes, active          int
 	closing                         bool
 	stop                            func()
+	benchmark                       benchmarkState
 }
 
 type pool struct {
 	mu    sync.Mutex
 	slots [3]*session
+
+	runBenchmark func(context.Context, benchmarkOptions) (json.RawMessage, error)
 }
 
 var client = &http.Client{
@@ -146,7 +150,7 @@ func (p *pool) start(w http.ResponseWriter, r *http.Request) {
 		if slot < 0 {
 			p.mu.Unlock()
 			w.Header().Set("Retry-After", "30")
-			http.Error(w, "All three demo clusters are in use. Try again in a moment.", 503)
+			http.Error(w, "All three demo slots are in use. Try again in a moment.", 503)
 			return
 		}
 		p.slots[slot] = &session{closing: true}
@@ -177,7 +181,7 @@ func allowed(r *http.Request) bool {
 		return r.Method == "POST"
 	case "/api/shards", "/api/experiments/run.json", "/api/experiments/replay.html":
 		return r.Method == "GET"
-	case "/api/cluster", "/api/experiments":
+	case "/api/cluster", "/api/experiments", "/api/benchmarks":
 		return r.Method == "GET" || r.Method == "POST"
 	}
 	return false
@@ -236,6 +240,11 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Unlock()
 	defer func() { p.mu.Lock(); s.active--; p.mu.Unlock() }()
 
+	if r.URL.Path == "/api/benchmarks" {
+		p.benchmarks(w, s, body, r.Method == "POST")
+		return
+	}
+
 	// Construct a fresh request. Neither client headers nor arbitrary URLs pass through.
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, s.origin+r.URL.Path, bytes.NewReader(body))
 	if err != nil {
@@ -257,6 +266,113 @@ func (p *pool) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)
+}
+
+type benchmarkOptions struct {
+	Writes  int
+	Workers int
+}
+
+type benchmarkState struct {
+	Running bool
+	Report  json.RawMessage `json:",omitempty"`
+	Error   string
+}
+
+// The job owns its files and process group. Even a timeout must stop the replicas.
+func runBenchmark(ctx context.Context, opts benchmarkOptions) (json.RawMessage, error) {
+	dir, err := os.MkdirTemp("", "benchmark-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.CommandContext(ctx, "/raft", "-mode=benchmark",
+		fmt.Sprintf("-operations=%d", opts.Writes), fmt.Sprintf("-workers=%d", opts.Workers), "-output="+dir)
+	cmd.Env = []string{"TMPDIR=" + dir, "GOMAXPROCS=1"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "benchmark.json"))
+	if err != nil || !json.Valid(data) {
+		return nil, fmt.Errorf("could not read benchmark report")
+	}
+	return data, nil
+}
+
+func (p *pool) benchmarks(w http.ResponseWriter, s *session, body []byte, start bool) {
+	p.mu.Lock()
+	if start {
+		var opts benchmarkOptions
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&opts) != nil || decoder.Decode(new(any)) != io.EOF ||
+			(opts.Writes != 24 && opts.Writes != 48) ||
+			(opts.Workers != 1 && opts.Workers != 2 && opts.Workers != 4) {
+			p.mu.Unlock()
+			http.Error(w, "Choose 24 or 48 writes and 1, 2 or 4 workers.", 400)
+			return
+		}
+		if status, message := p.startBenchmark(s, opts); status != 0 {
+			p.mu.Unlock()
+			http.Error(w, message, status)
+			return
+		}
+	}
+	state := s.benchmark
+	p.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if start {
+		w.WriteHeader(http.StatusAccepted)
+	}
+	json.NewEncoder(w).Encode(state)
+}
+
+// Called with p.mu held. Reserve one ordinary slot so we never start a fourth database.
+func (p *pool) startBenchmark(s *session, opts benchmarkOptions) (int, string) {
+	const timeout = 105 * time.Second
+	if time.Until(s.expires) < timeout+10*time.Second {
+		return 409, "This session is almost over. Start a new session before running a benchmark."
+	}
+	slot := -1
+	for i, other := range p.slots {
+		if other == nil {
+			slot = i
+		} else if other.benchmark.Running {
+			return 409, "A benchmark is already running. Try again shortly or view the example."
+		}
+	}
+	if slot < 0 {
+		return 503, "All three slots are busy. Try again shortly or view the example."
+	}
+	if time.Now().Before(s.nextTest) {
+		return 429, "Wait 30 seconds between tests."
+	}
+	p.slots[slot] = &session{closing: true}
+	s.nextTest = time.Now().Add(30 * time.Second)
+	s.active++
+	s.benchmark = benchmarkState{Running: true}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		run := p.runBenchmark
+		if run == nil {
+			run = runBenchmark
+		}
+		report, err := run(ctx, opts)
+		result := benchmarkState{Report: report}
+		if err != nil {
+			log.Printf("benchmark failed: %v", err)
+			result = benchmarkState{Error: "The benchmark couldn’t finish. Try a shorter run or view the example."}
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		s.benchmark = result
+		s.active--
+		p.slots[slot] = nil
+	}()
+	return 0, ""
 }
 
 func main() {

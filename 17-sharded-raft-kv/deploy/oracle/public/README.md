@@ -14,8 +14,14 @@ Each browser gets a random, secure, HTTP-only cookie. Tabs in one browser profil
 
 * The [gateway](../guest/main.go) limits the demo to three active sessions. A fourth gets a retry screen. Three controllers and 18 replicas share the [guest container](compose.yaml), with a 360 MiB memory limit, a 0.75 CPU ceiling and up to 100 MiB of temporary files. I chose this cap to leave room for the other services on the 1 GB VM. The [local Docker test](#local-visitor-test) checks this workload on my Mac. The Oracle VM’s maximum remains untested.
 * A session expires after ten minutes so another visitor can take a turn. Visible tabs poll once a second even if nobody clicks. Two minutes without API traffic ends a session early. The gateway stops the processes and removes their files before it reuses the slot.
-* Each session allows 120 API actions and one failure test every 30 seconds. Avoid personal data.
+* Each session allows 120 API actions. Leave 30 seconds between starting a failure test or benchmark. Avoid personal data.
 * Stopping one replica triggers an election if it led its shard. Stopping the VM interrupts every visitor.
+
+## Interactive benchmarks
+
+**Run benchmark** uses a spare slot for a disposable database. One benchmark can run at a time. While it runs, up to two live visitors share the machine. With all slots busy, visitors can still use **View example** to explore the recorded local run. The benchmark has its own ports, files and Raft processes. CPU and memory are shared, so timing can vary with traffic.
+
+The gateway accepts 24 or 48 writes per scenario and 1, 2 or 4 workers. It stops the job after 105 seconds and removes temporary files. The latest report stays in the visitor’s session. The same guest container and limits apply. The test measures requests from the runner inside the container and uses temporary storage, so these times exclude the trip from a visitor’s browser and do not measure persistent disk performance.
 
 ## Local visitor test
 

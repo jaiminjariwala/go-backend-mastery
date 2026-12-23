@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -108,4 +111,71 @@ func TestSessionLimits(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestBenchmarkIsolationAndLimits(t *testing.T) {
+	now := time.Now()
+	first := &session{id: "first", last: now, expires: now.Add(lifetime)}
+	second := &session{id: "second", last: now, expires: now.Add(lifetime)}
+	ready := make(chan struct{})
+	p := &pool{runBenchmark: func(ctx context.Context, opts benchmarkOptions) (json.RawMessage, error) {
+		if _, ok := ctx.Deadline(); !ok || opts != (benchmarkOptions{24, 4}) {
+			t.Error("unexpected job options")
+		}
+		<-ready
+		return json.RawMessage(`{"private":"first"}`), nil
+	}}
+	p.slots = [3]*session{first, second, {closing: true}}
+	call := func(id, body string, want int) benchmarkState {
+		t.Helper()
+		method := "GET"
+		if body != "" {
+			method = "POST"
+		}
+		r := httptest.NewRequest(method, "/api/benchmarks", strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: id})
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("expected %d, got %d %s", want, w.Code, w.Body.String())
+		}
+		var state benchmarkState
+		if want < 300 && json.Unmarshal(w.Body.Bytes(), &state) != nil {
+			t.Fatal("invalid state")
+		}
+		return state
+	}
+	const opts = `{"Writes":24,"Workers":4}`
+	call("other", opts, 401)
+	call("first", `{"Writes":2400,"Workers":4}`, 400)
+	call("first", `{"Writes":24,"Workers":12}`, 400)
+	call("first", `{"Writes":24,"Workers":4,"output":"x"}`, 400)
+	call("first", opts, 503)
+	p.slots[2] = nil
+	if !call("first", opts, 202).Running {
+		t.Fatal("missing active job")
+	}
+	call("first", opts, 409)
+	call("second", opts, 409)
+	p.reap(now)
+	if p.slots[2] == nil || first.active != 1 {
+		t.Fatal("missing reservation")
+	}
+	close(ready)
+	for range 1000 {
+		p.mu.Lock()
+		done := p.slots[2] == nil && first.active == 0
+		p.mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if len(call("second", "", 200).Report) > 0 || !strings.Contains(string(call("first", "", 200).Report), "first") {
+		t.Fatal("bad session isolation")
+	}
+	call("first", opts, 429)
+	second.expires = now.Add(time.Minute)
+	call("second", opts, 409)
 }
