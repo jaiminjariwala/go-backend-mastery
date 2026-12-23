@@ -79,7 +79,7 @@ The installer expects the running `raft-public` Compose project in `/home/ubuntu
 
 ```sh
 set -o pipefail
-git archive HEAD:17-sharded-raft-kv/deploy/oracle/public | ssh raft-demo '
+git -C "$(git rev-parse --show-toplevel)" archive HEAD:17-sharded-raft-kv/deploy/oracle/public | ssh raft-demo '
   set -eu
   dir=$(mktemp -d)
   tar -xf - -C "$dir"

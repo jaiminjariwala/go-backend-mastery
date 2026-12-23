@@ -91,8 +91,9 @@ def compose(*args):
 
 def idle():
     container = compose("ps", "-q", "sessions").decode().strip()
-    processes = run("docker", "top", container, "-eo", "comm").decode().split()
-    return "guest" in processes and "raft" not in processes
+    # Docker uses the PID column to filter the host process list by container.
+    processes = run("docker", "top", container, "-eo", "pid,args").decode().split()
+    return "/guest" in processes and "/raft" not in processes
 
 
 def start():

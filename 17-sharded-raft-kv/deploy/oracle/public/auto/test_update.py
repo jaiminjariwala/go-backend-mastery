@@ -63,6 +63,18 @@ class UpdateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             update.unpack(self.archive(), Path("other"), dict(self.candidate, run=9))
 
+    @patch("update.compose", return_value=b"container-id\n")
+    @patch("update.run")
+    def test_docker_idle_check(self, run, compose):
+        run.return_value = b"PID COMMAND\n1 /sbin/docker-init -- /guest\n2 /guest\n"
+        self.assertTrue(update.idle())
+        run.assert_called_once_with("docker", "top", "container-id", "-eo", "pid,args")
+        for mode in ("benchmark", "sharded"):
+            run.return_value = f"PID COMMAND\n2 /guest\n3 /raft -mode={mode}\n".encode()
+            self.assertFalse(update.idle())
+        run.return_value = b"PID COMMAND\n"
+        self.assertFalse(update.idle())
+
     @patch("update.compose")
     @patch("update.idle", side_effect=[True, False])
     def test_visitor_arriving_during_switch(self, idle, compose):
